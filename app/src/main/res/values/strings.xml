@@ -1,0 +1,15 @@
+<resources>
+    <string name="app_name">ثبتایم</string>
+    <string name="app_title_latin">SABTTIME</string>
+    <string name="creator_name">جابروجدانی</string>
+    <string name="creator_email">jabervojdany@gmail.com</string>
+    <string name="creator_handle">\@jaber.vojdanie</string>
+    <string name="nav_home">خانه</string>
+    <string name="nav_worklog">کارکرد</string>
+    <string name="nav_salary">حقوق</string>
+    <string name="nav_calendar">تقویم</string>
+    <string name="nav_reports">گزارش‌ها</string>
+    <string name="nav_settings">تنظیمات</string>
+    <string name="music_mute">قطع صدای پس‌زمینه</string>
+    <string name="music_unmute">پخش صدای پس‌زمینه</string>
+</resources>

@@ -1,0 +1,72 @@
+package com.example.ui.navigation
+
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Analytics
+import androidx.compose.material.icons.outlined.CalendarMonth
+import androidx.compose.material.icons.outlined.Home
+import androidx.compose.material.icons.outlined.Payments
+import androidx.compose.material.icons.outlined.Schedule
+import androidx.compose.material.icons.outlined.Settings
+import androidx.compose.material.icons.rounded.Analytics
+import androidx.compose.material.icons.rounded.CalendarMonth
+import androidx.compose.material.icons.rounded.Home
+import androidx.compose.material.icons.rounded.Payments
+import androidx.compose.material.icons.rounded.Schedule
+import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.ui.graphics.vector.ImageVector
+
+enum class SabttimeDestination(
+  val route: String,
+  val labelFa: String,
+  val selectedIcon: ImageVector,
+  val unselectedIcon: ImageVector,
+  val isCompletedModule: Boolean,
+) {
+  HOME(
+    route = "home",
+    labelFa = "خانه",
+    selectedIcon = Icons.Rounded.Home,
+    unselectedIcon = Icons.Outlined.Home,
+    isCompletedModule = true,
+  ),
+  WORKLOG(
+    route = "worklog",
+    labelFa = "کارکرد",
+    selectedIcon = Icons.Rounded.Schedule,
+    unselectedIcon = Icons.Outlined.Schedule,
+    isCompletedModule = false,
+  ),
+  SALARY(
+    route = "salary",
+    labelFa = "حقوق",
+    selectedIcon = Icons.Rounded.Payments,
+    unselectedIcon = Icons.Outlined.Payments,
+    isCompletedModule = false,
+  ),
+  CALENDAR(
+    route = "calendar",
+    labelFa = "تقویم",
+    selectedIcon = Icons.Rounded.CalendarMonth,
+    unselectedIcon = Icons.Outlined.CalendarMonth,
+    isCompletedModule = false,
+  ),
+  REPORTS(
+    route = "reports",
+    labelFa = "گزارش‌ها",
+    selectedIcon = Icons.Rounded.Analytics,
+    unselectedIcon = Icons.Outlined.Analytics,
+    isCompletedModule = false,
+  ),
+  SETTINGS(
+    route = "settings",
+    labelFa = "تنظیمات",
+    selectedIcon = Icons.Rounded.Settings,
+    unselectedIcon = Icons.Outlined.Settings,
+    isCompletedModule = true,
+  );
+
+  companion object {
+    fun fromRoute(route: String?): SabttimeDestination =
+      entries.firstOrNull { it.route == route } ?: HOME
+  }
+}

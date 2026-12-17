@@ -1,0 +1,6 @@
+{
+  "name": "ثبتایم",
+  "description": "اپلیکیشن اندرویدی ثبتایم (SABTTIME) برای مدیریت کارکرد، حقوق و تقویم شمسی با طراحی کاملاً فارسی و RTL، کنترلر موسیقی پس‌زمینه، سیستم تغییر تم و فونت و پیکربندی دو نسخه سازنده و مایکت",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
