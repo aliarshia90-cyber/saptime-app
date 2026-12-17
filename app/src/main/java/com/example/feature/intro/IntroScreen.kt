@@ -31,6 +31,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowForward
+import androidx.compose.material.icons.rounded.WorkspacePremium
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
@@ -176,10 +177,27 @@ fun IntroScreen(
         ) {
           Image(
             painter = painterResource(id = R.drawable.ic_sabttime_foreground),
-            contentDescription = "آیکون اختصاصی ثبتایم",
+            contentDescription = "آیکون اختصاصی ${EditionConfig.appDisplayName}",
             contentScale = ContentScale.Crop,
             modifier = Modifier.fillMaxSize(),
           )
+          if (edition == AppEdition.OWNER_UNLOCKED) {
+            Surface(
+              shape = CircleShape,
+              color = goldAccent,
+              border = androidx.compose.foundation.BorderStroke(1.5.dp, bgDark),
+              modifier = Modifier.align(Alignment.BottomEnd).padding(8.dp).size(30.dp),
+            ) {
+              Box(contentAlignment = Alignment.Center) {
+                Icon(
+                  imageVector = Icons.Rounded.WorkspacePremium,
+                  contentDescription = "نشان نسخه شخصی مالک",
+                  tint = bgDark,
+                  modifier = Modifier.size(18.dp),
+                )
+              }
+            }
+          }
         }
 
         AnimatedVisibility(
@@ -188,7 +206,7 @@ fun IntroScreen(
         ) {
           Column(horizontalAlignment = Alignment.CenterHorizontally) {
             Text(
-              text = "ثبتایم",
+              text = EditionConfig.appDisplayName,
               style =
                 MaterialTheme.typography.displayLarge.copy(
                   fontSize = 40.sp,

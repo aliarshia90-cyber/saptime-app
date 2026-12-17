@@ -51,6 +51,7 @@ import com.example.core.designsystem.SabttimeFontSpec
 import com.example.core.designsystem.SabttimeFonts
 import com.example.core.designsystem.SabttimeThemeSpec
 import com.example.core.designsystem.SabttimeThemes
+import com.example.core.edition.AppEdition
 import com.example.core.edition.EditionConfig
 import com.example.ui.SabttimeUiState
 import com.example.ui.components.SabttimeThemedCard
@@ -261,36 +262,48 @@ fun SettingsContactAndEditionSubPage(
       }
     }
 
-    SabttimeThemedCard(theme = activeTheme, headerBandTitle = "وضعیت نسخه و درگاه مایکت") {
-      Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        Icon(Icons.Rounded.Storefront, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
-        Text("پیکربندی بیلد و پنل مایکت", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+    if (uiState.edition == AppEdition.OWNER_UNLOCKED) {
+      SabttimeThemedCard(theme = activeTheme, headerBandTitle = "وضعیت نسخه شخصی مالک") {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+          Icon(Icons.Rounded.Verified, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+          Text("نسخه شخصی مالک", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+        }
+        InfoKeyValueRow(label = "نام برنامه", value = EditionConfig.appDisplayName)
+        InfoKeyValueRow(label = "نوع نسخه", value = "نسخه شخصی مالک")
+        InfoKeyValueRow(label = "وضعیت قابلیت‌ها", value = "تمام امکانات حرفه‌ای و سرپرستی فعال هستند")
+        InfoKeyValueRow(label = "وابستگی پرداخت", value = "کاملاً مستقل و بدون درگاه پرداخت")
       }
-      val myket = uiState.myketBillingConfig
-      InfoKeyValueRow(label = "نسخه فعال بیلد", value = uiState.edition.id)
-      InfoKeyValueRow(label = "عنوان نسخه", value = uiState.edition.persianTitle)
-      InfoKeyValueRow(
-        label = "وضعیت قابلیت‌های PRO",
-        value =
-          when {
-            uiState.isProUnlocked && uiState.edition.id == "ownerUnlocked" -> "باز (نسخه سازنده)"
-            uiState.isProUnlocked -> "باز (پرداخت مایکت تاییدشده)"
-            else -> "قفل (نسخه مایکت)"
-          },
-      )
-      InfoKeyValueRow(
-        label = "کلید عمومی مایکت",
-        value = if (myket.isPublicKeySet) "تنظیم‌شده" else "در انتظار ثبت در پنل مایکت",
-      )
-      InfoKeyValueRow(label = "شناسه محصول (SKU)", value = myket.proSku)
-      Spacer(modifier = Modifier.height(4.dp))
-      Button(
-        onClick = onOpenProUpgrade,
-        modifier = Modifier.fillMaxWidth().height(48.dp).testTag("settings_open_pro_upgrade"),
-      ) {
-        Icon(Icons.Rounded.WorkspacePremium, contentDescription = null)
-        Spacer(modifier = Modifier.width(6.dp))
-        Text(if (uiState.isProUnlocked) "مشاهده امکانات نسخه PRO" else "صفحه ارتقا و پرداخت مایکت")
+    } else {
+      SabttimeThemedCard(theme = activeTheme, headerBandTitle = "وضعیت نسخه و درگاه مایکت") {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+          Icon(Icons.Rounded.Storefront, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+          Text("پیکربندی بیلد و پنل مایکت", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+        }
+        val myket = uiState.myketBillingConfig
+        InfoKeyValueRow(label = "نوع نسخه", value = uiState.edition.persianTitle)
+        InfoKeyValueRow(
+          label = "وضعیت قابلیت‌های PRO",
+          value =
+            if (uiState.isProUnlocked) "باز (پرداخت مایکت تاییدشده)"
+            else "قفل (نسخه مایکت)",
+        )
+        if (uiState.isMyketProVerified && uiState.myketOrderId.isNotBlank()) {
+          InfoKeyValueRow(label = "کد سفارش مایکت", value = uiState.myketOrderId)
+        }
+        InfoKeyValueRow(
+          label = "کلید عمومی مایکت",
+          value = if (myket.isPublicKeySet) "تنظیم‌شده" else "در انتظار ثبت در پنل مایکت",
+        )
+        InfoKeyValueRow(label = "شناسه محصول (SKU)", value = myket.proSku)
+        Spacer(modifier = Modifier.height(4.dp))
+        Button(
+          onClick = onOpenProUpgrade,
+          modifier = Modifier.fillMaxWidth().height(48.dp).testTag("settings_open_pro_upgrade"),
+        ) {
+          Icon(Icons.Rounded.WorkspacePremium, contentDescription = null)
+          Spacer(modifier = Modifier.width(6.dp))
+          Text(if (uiState.isProUnlocked) "مشاهده امکانات نسخه PRO" else "صفحه ارتقا و پرداخت مایکت")
+        }
       }
     }
   }

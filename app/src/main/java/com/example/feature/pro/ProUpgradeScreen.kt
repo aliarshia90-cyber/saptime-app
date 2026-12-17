@@ -68,7 +68,7 @@ import kotlinx.coroutines.launch
 @Composable
 fun ProUpgradeScreen(
   uiState: SabttimeUiState,
-  onMyketPurchaseVerified: (orderId: String) -> Unit,
+  onMyketPurchaseVerified: (MyketPurchaseResult.Verified) -> Unit,
   onShowMessage: (String) -> Unit,
   onBack: () -> Unit,
   modifier: Modifier = Modifier,
@@ -89,12 +89,17 @@ fun ProUpgradeScreen(
 
   val checkoutLauncher =
     rememberLauncherForActivityResult(ActivityResultContracts.StartIntentSenderForResult()) { res ->
-      val verifiedResult = MyketBillingManager.handleCheckoutResult(res.resultCode, res.data)
+      val verifiedResult =
+        MyketBillingManager.handleCheckoutResult(
+          resultCode = res.resultCode,
+          data = res.data,
+          expectedPackageName = context.packageName,
+        )
       isLoadingBilling = false
       when (verifiedResult) {
         is MyketPurchaseResult.Verified -> {
           billingStatusMessage = "خرید مایکت تایید شد (سفارش: ${verifiedResult.orderId.ifBlank { "ثبت‌شده" }})"
-          onMyketPurchaseVerified(verifiedResult.orderId)
+          onMyketPurchaseVerified(verifiedResult)
           onShowMessage("نسخه حرفه‌ای (PRO) با موفقیت فعال شد!")
         }
         is MyketPurchaseResult.Error -> {
@@ -194,6 +199,9 @@ fun ProUpgradeScreen(
                 StatusLine("مبلغ رسمی در مایکت", info.priceText)
               }
             }
+            if (uiState.isMyketProVerified && uiState.myketOrderId.isNotBlank()) {
+              StatusLine("کد سفارش تاییدشده", uiState.myketOrderId)
+            }
 
             if (!cfg.isPublicKeySet) {
               Surface(
@@ -228,13 +236,22 @@ fun ProUpgradeScreen(
                   scope.launch {
                     when (val res = MyketBillingManager.startPurchase(context)) {
                       is MyketPurchaseResult.LaunchCheckout -> {
-                        val req = IntentSenderRequest.Builder(res.intentSender).build()
-                        checkoutLauncher.launch(req)
+                        val launchRes =
+                          runCatching {
+                            val req = IntentSenderRequest.Builder(res.intentSender).build()
+                            checkoutLauncher.launch(req)
+                          }
+                        if (launchRes.isFailure) {
+                          isLoadingBilling = false
+                          val msg = "باز کردن پنجره پرداخت مایکت ناموفق بود."
+                          billingStatusMessage = msg
+                          onShowMessage(msg)
+                        }
                       }
                       is MyketPurchaseResult.Verified -> {
                         isLoadingBilling = false
                         billingStatusMessage = "خرید تایید و فعال شد."
-                        onMyketPurchaseVerified(res.orderId)
+                        onMyketPurchaseVerified(res)
                         onShowMessage("نسخه PRO فعال شد!")
                       }
                       is MyketPurchaseResult.Error -> {
@@ -268,7 +285,7 @@ fun ProUpgradeScreen(
                   when (res) {
                     is MyketPurchaseResult.Verified -> {
                       billingStatusMessage = "خرید قبلی از مایکت بازیابی و تایید شد."
-                      onMyketPurchaseVerified(res.orderId)
+                      onMyketPurchaseVerified(res)
                       onShowMessage("خرید قبلی با موفقیت بازیابی شد!")
                     }
                     is MyketPurchaseResult.Error -> {

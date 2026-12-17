@@ -109,11 +109,12 @@ object PayslipExporter {
         } else {
           MediaStore.Downloads.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY)
         }
+      val exportFolder = if (EditionConfig.isOwnerUnlocked) "SabttimeOwner" else "Sabttime"
       val relativePath =
         if (format == PayslipExportFormat.IMAGE) {
-          Environment.DIRECTORY_PICTURES + "/Sabttime"
+          Environment.DIRECTORY_PICTURES + "/$exportFolder"
         } else {
-          Environment.DIRECTORY_DOWNLOADS + "/Sabttime"
+          Environment.DIRECTORY_DOWNLOADS + "/$exportFolder"
         }
       val values =
         ContentValues().apply {

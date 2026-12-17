@@ -279,8 +279,9 @@ fun SettingsAboutAppSubPage(
         color = MaterialTheme.colorScheme.onSurface,
       )
       HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.3f))
-      AboutRow("نام برنامه", "ثبتایم (SABTTIME)")
-      AboutRow("نسخه فعلی", PersianDigits.convert(EditionConfig.versionName))
+      AboutRow("نام برنامه", "${EditionConfig.appDisplayName} (SABTTIME)")
+      AboutRow("نوع نسخه", uiState.edition.persianTitle)
+      AboutRow("شماره نسخه", PersianDigits.convert(EditionConfig.versionName))
       AboutRow("ساختار داده", "۱۰۰٪ آفلاین روی پایگاه‌داده محلی دستگاه (Room)")
       AboutRow("طراح و توسعه‌دهنده", EditionConfig.CREATOR_NAME)
       AboutRow("ایمیل پشتیبانی", EditionConfig.CREATOR_EMAIL)
@@ -293,7 +294,7 @@ fun SettingsAboutAppSubPage(
         Text("عدم ارسال داده به سرور", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
       }
       Text(
-        text = "تمامی اطلاعات کارکرد، فیش‌های حقوقی، اطلاعات اعضا و رویدادهای تقویم شما منحصراً در حافظه امن دستگاه نگهداری می‌شوند و هیچ دسترسی غیرضروری به حافظه یا اطلاعات شخصی درخواست نمی‌گردد. نسخه منتشرشده: ${uiState.edition.persianTitle}.",
+        text = "تمامی اطلاعات کارکرد، فیش‌های حقوقی، اطلاعات اعضا و رویدادهای تقویم شما منحصراً در حافظه امن دستگاه نگهداری می‌شوند و هیچ دسترسی غیرضروری به حافظه یا اطلاعات شخصی درخواست نمی‌گردد. وضعیت فعلی: ${uiState.edition.persianTitle}.",
         style = MaterialTheme.typography.bodySmall,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
       )

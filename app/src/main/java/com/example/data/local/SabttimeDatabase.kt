@@ -147,7 +147,7 @@ abstract class SabttimeDatabase : RoomDatabase() {
             ?: Room.databaseBuilder(
                 context.applicationContext,
                 SabttimeDatabase::class.java,
-                "sabttime_offline.db",
+                "sabttime_offline${com.example.core.edition.EditionConfig.storageSuffix}.db",
               )
               .addMigrations(MIGRATION_1_2, MIGRATION_2_3)
               .build()

@@ -55,6 +55,7 @@ data class SabttimeUiState(
   val edition: AppEdition = EditionConfig.currentEdition,
   val isProUnlocked: Boolean = EditionConfig.isProUnlocked,
   val isMyketProVerified: Boolean = false,
+  val myketOrderId: String = "",
   val myketBillingConfig: MyketBillingConfig = EditionConfig.myketBillingConfig,
   val dashboardOrder: List<DashboardCardId> = DashboardCardId.defaultOrder,
   val hiddenDashboardCards: Set<DashboardCardId> = emptySet(),
@@ -92,8 +93,25 @@ class SabttimeViewModel(application: Application) : AndroidViewModel(application
   init {
     viewModelScope.launch {
       prefsRepository.userPreferencesFlow.collect { prefs ->
-        EditionConfig.runtimeMyketUnlocked = prefs.isMyketProVerified
-        val effectivePro = EditionConfig.isOwnerUnlocked || prefs.isMyketProVerified
+        val hasValidMyketReceipt =
+          if (!EditionConfig.isOwnerUnlocked &&
+            prefs.myketPurchaseDataJson.isNotBlank() &&
+            prefs.myketPurchaseSignature.isNotBlank()
+          ) {
+            val cfg = EditionConfig.myketBillingConfig
+            MyketBillingManager.verifyPurchasePayload(
+              purchaseDataJson = prefs.myketPurchaseDataJson,
+              signatureBase64 = prefs.myketPurchaseSignature,
+              publicKeyBase64 = cfg.publicKey,
+              expectedSku = cfg.proSku,
+              expectedPackageName = appContext.packageName,
+            ) is MyketPurchaseResult.Verified
+          } else {
+            false
+          }
+
+        EditionConfig.runtimeMyketUnlocked = hasValidMyketReceipt
+        val effectivePro = EditionConfig.isOwnerUnlocked || hasValidMyketReceipt
 
         val resolvedTheme = SabttimeThemes.findById(prefs.selectedThemeId)
         val resolvedFont = SabttimeFonts.findById(prefs.selectedFontId)
@@ -128,7 +146,8 @@ class SabttimeViewModel(application: Application) : AndroidViewModel(application
         }
 
         if (
-          !didAttemptInitialMyketSync &&
+          !EditionConfig.isOwnerUnlocked &&
+            !didAttemptInitialMyketSync &&
             !effectivePro &&
             EditionConfig.myketBillingConfig.isReadyForStorePurchase
         ) {
@@ -141,7 +160,11 @@ class SabttimeViewModel(application: Application) : AndroidViewModel(application
               val res = MyketBillingManager.restorePurchases(application)
               if (res is MyketPurchaseResult.Verified) {
                 EditionConfig.runtimeMyketUnlocked = true
-                prefsRepository.setMyketProVerified(true)
+                prefsRepository.setMyketVerifiedReceipt(
+                  purchaseDataJson = res.purchaseDataJson,
+                  signatureBase64 = res.signatureBase64,
+                  orderId = res.orderId,
+                )
               }
             }
           }
@@ -162,7 +185,8 @@ class SabttimeViewModel(application: Application) : AndroidViewModel(application
             customClickName = if (effectivePro) prefs.customClickName else "",
             todayJalali = JalaliCalendar.today(),
             isProUnlocked = effectivePro,
-            isMyketProVerified = prefs.isMyketProVerified,
+            isMyketProVerified = hasValidMyketReceipt,
+            myketOrderId = if (hasValidMyketReceipt) prefs.myketOrderId else "",
             dashboardOrder = prefs.dashboardOrder,
             hiddenDashboardCards = prefs.hiddenDashboardCards,
             patternLockHash = prefs.patternLockHash,
@@ -369,10 +393,33 @@ class SabttimeViewModel(application: Application) : AndroidViewModel(application
     viewModelScope.launch { prefsRepository.setSupervisorReportsEnabled(enabled) }
   }
 
-  fun onMyketPurchaseVerified() {
+  fun onMyketPurchaseVerified(verified: MyketPurchaseResult.Verified) {
+    if (EditionConfig.isOwnerUnlocked) return
+    val cfg = EditionConfig.myketBillingConfig
+    val rechecked =
+      MyketBillingManager.verifyPurchasePayload(
+        purchaseDataJson = verified.purchaseDataJson,
+        signatureBase64 = verified.signatureBase64,
+        publicKeyBase64 = cfg.publicKey,
+        expectedSku = cfg.proSku,
+        expectedPackageName = appContext.packageName,
+      )
+    if (rechecked !is MyketPurchaseResult.Verified) return
     EditionConfig.runtimeMyketUnlocked = true
-    _uiState.update { it.copy(isProUnlocked = true, isMyketProVerified = true) }
-    viewModelScope.launch { prefsRepository.setMyketProVerified(true) }
+    _uiState.update {
+      it.copy(
+        isProUnlocked = true,
+        isMyketProVerified = true,
+        myketOrderId = rechecked.orderId,
+      )
+    }
+    viewModelScope.launch {
+      prefsRepository.setMyketVerifiedReceipt(
+        purchaseDataJson = rechecked.purchaseDataJson,
+        signatureBase64 = rechecked.signatureBase64,
+        orderId = rechecked.orderId,
+      )
+    }
   }
 
   fun showLockedProPrompt(title: String, category: String) {

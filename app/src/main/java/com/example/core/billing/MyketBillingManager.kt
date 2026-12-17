@@ -19,6 +19,8 @@ import com.example.core.edition.EditionConfig
 import java.security.KeyFactory
 import java.security.Signature
 import java.security.spec.X509EncodedKeySpec
+import java.util.UUID
+import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.coroutines.resume
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.suspendCancellableCoroutine
@@ -28,19 +30,30 @@ import org.json.JSONObject
 
 sealed interface MyketPurchaseResult {
   data class LaunchCheckout(val intentSender: IntentSender) : MyketPurchaseResult
-  data class Verified(val orderId: String, val purchaseToken: String) : MyketPurchaseResult
+
+  data class Verified(
+    val orderId: String,
+    val purchaseToken: String,
+    val purchaseDataJson: String,
+    val signatureBase64: String,
+  ) : MyketPurchaseResult
+
   data class Error(val reasonFa: String, val code: MyketBillingError) : MyketPurchaseResult
 }
 
 enum class MyketBillingError {
+  EDITION_NOT_MYKET,
   PANEL_NOT_CONFIGURED,
   MYKET_NOT_INSTALLED,
   NO_INTERNET,
   SERVICE_UNAVAILABLE,
   BILLING_UNAVAILABLE,
+  ITEM_UNAVAILABLE,
+  DEVELOPER_ERROR,
   USER_CANCELED,
   ITEM_ALREADY_OWNED,
   SIGNATURE_INVALID,
+  NO_PURCHASE_FOUND,
   UNKNOWN,
 }
 
@@ -54,7 +67,8 @@ data class MyketSkuInfo(
  * Official Myket In-App Billing v3 client using Myket's bound service
  * (`ir.mservices.market.InAppBillingService.BIND` on package `ir.mservices.market`)
  * and RSA-SHA1 signature verification with [EditionConfig.myketBillingConfig].
- * Contains zero fake purchase approval or external non-Myket gateways.
+ * Runs all Binder IPC off the main thread and verifies SKU, packageName, purchaseState,
+ * purchaseToken, and optional developerPayload.
  */
 object MyketBillingManager {
   private const val MYKET_PACKAGE = "ir.mservices.market"
@@ -70,37 +84,62 @@ object MyketBillingManager {
   private const val RESPONSE_USER_CANCELED = 1
   private const val RESPONSE_SERVICE_UNAVAILABLE = 2
   private const val RESPONSE_BILLING_UNAVAILABLE = 3
+  private const val RESPONSE_ITEM_UNAVAILABLE = 4
+  private const val RESPONSE_DEVELOPER_ERROR = 5
+  private const val RESPONSE_ERROR = 6
   private const val RESPONSE_ITEM_ALREADY_OWNED = 7
 
+  @Volatile private var pendingDeveloperPayload: String? = null
+
   fun isMyketInstalled(context: Context): Boolean {
+    if (EditionConfig.isOwnerUnlocked) return false
     val serviceIntent = Intent(MYKET_BIND_ACTION).setPackage(MYKET_PACKAGE)
     val resolved =
+      runCatching {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+          context.packageManager.queryIntentServices(
+            serviceIntent,
+            PackageManager.ResolveInfoFlags.of(0),
+          )
+        } else {
+          @Suppress("DEPRECATION")
+          context.packageManager.queryIntentServices(serviceIntent, 0)
+        }
+      }.getOrDefault(emptyList())
+    if (resolved.isNotEmpty()) return true
+    return runCatching {
       if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-        context.packageManager.queryIntentServices(
-          serviceIntent,
-          PackageManager.ResolveInfoFlags.of(0),
-        )
+        context.packageManager.getPackageInfo(MYKET_PACKAGE, PackageManager.PackageInfoFlags.of(0))
       } else {
         @Suppress("DEPRECATION")
-        context.packageManager.queryIntentServices(serviceIntent, 0)
+        context.packageManager.getPackageInfo(MYKET_PACKAGE, 0)
       }
-    return resolved.isNotEmpty()
+    }.isSuccess
   }
 
   fun isInternetConnected(context: Context): Boolean {
-    val cm = context.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
-    val network = cm.activeNetwork ?: return false
-    val caps = cm.getNetworkCapabilities(network) ?: return false
-    return caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
+    return runCatching {
+      val cm = context.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
+        ?: return false
+      val network = cm.activeNetwork ?: return false
+      val caps = cm.getNetworkCapabilities(network) ?: return false
+      caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
+    }.getOrDefault(false)
   }
 
   suspend fun startPurchase(context: Context): MyketPurchaseResult =
     withContext(Dispatchers.IO) {
+      if (EditionConfig.isOwnerUnlocked) {
+        return@withContext MyketPurchaseResult.Error(
+          reasonFa = "در نسخه شخصی مالک نیازی به پرداخت مایکت وجود ندارد.",
+          code = MyketBillingError.EDITION_NOT_MYKET,
+        )
+      }
       val cfg = EditionConfig.myketBillingConfig
       if (!cfg.isPublicKeySet || !cfg.isSkuSet) {
         return@withContext MyketPurchaseResult.Error(
           reasonFa =
-            "کلید عمومی یا شناسه محصول (SKU) هنوز در پنل مایکت ثبت و در gradle.properties وارد نشده است.",
+            "کلید عمومی یا شناسه محصول (SKU) مایکت تنظیم نشده است.",
           code = MyketBillingError.PANEL_NOT_CONFIGURED,
         )
       }
@@ -122,13 +161,21 @@ object MyketBillingManager {
         if (supportCode != RESPONSE_OK) {
           return@withMyketService mapResponseCodeError(supportCode)
         }
-        val payload = "sabttime_${System.currentTimeMillis()}"
+        val payload = "sabttime_${UUID.randomUUID()}"
+        pendingDeveloperPayload = payload
         val buyBundle = callGetBuyIntent(binder, context.packageName, cfg.proSku, payload)
-        val responseCode = buyBundle?.getInt("RESPONSE_CODE", -1) ?: -1
+        val responseCode = getResponseCodeFromBundle(buyBundle)
         if (responseCode == RESPONSE_ITEM_ALREADY_OWNED) {
-          return@withMyketService restorePurchasesInternal(binder, context.packageName, cfg.publicKey, cfg.proSku)
+          pendingDeveloperPayload = null
+          return@withMyketService restorePurchasesInternal(
+            binder = binder,
+            packageName = context.packageName,
+            publicKey = cfg.publicKey,
+            expectedSku = cfg.proSku,
+          )
         }
         if (responseCode != RESPONSE_OK) {
+          pendingDeveloperPayload = null
           return@withMyketService mapResponseCodeError(responseCode)
         }
         val pendingIntent: PendingIntent? =
@@ -139,6 +186,7 @@ object MyketBillingManager {
             buyBundle?.getParcelable("BUY_INTENT")
           }
         if (pendingIntent == null) {
+          pendingDeveloperPayload = null
           MyketPurchaseResult.Error(
             reasonFa = "دریافت پنجره پرداخت از مایکت ناموفق بود.",
             code = MyketBillingError.BILLING_UNAVAILABLE,
@@ -147,14 +195,23 @@ object MyketBillingManager {
           MyketPurchaseResult.LaunchCheckout(pendingIntent.intentSender)
         }
       }
-        ?: MyketPurchaseResult.Error(
-          reasonFa = "امکان برقراری ارتباط با سرویس پرداخت مایکت وجود ندارد.",
-          code = MyketBillingError.SERVICE_UNAVAILABLE,
-        )
+        ?: run {
+          pendingDeveloperPayload = null
+          MyketPurchaseResult.Error(
+            reasonFa = "امکان برقراری ارتباط با سرویس پرداخت مایکت وجود ندارد.",
+            code = MyketBillingError.SERVICE_UNAVAILABLE,
+          )
+        }
     }
 
   suspend fun restorePurchases(context: Context): MyketPurchaseResult =
     withContext(Dispatchers.IO) {
+      if (EditionConfig.isOwnerUnlocked) {
+        return@withContext MyketPurchaseResult.Error(
+          reasonFa = "در نسخه شخصی مالک نیازی به بازیابی خرید مایکت وجود ندارد.",
+          code = MyketBillingError.EDITION_NOT_MYKET,
+        )
+      }
       val cfg = EditionConfig.myketBillingConfig
       if (!cfg.isPublicKeySet || !cfg.isSkuSet) {
         return@withContext MyketPurchaseResult.Error(
@@ -176,7 +233,16 @@ object MyketBillingManager {
       }
 
       withMyketService(context) { binder ->
-        restorePurchasesInternal(binder, context.packageName, cfg.publicKey, cfg.proSku)
+        val supportCode = callIsBillingSupported(binder, context.packageName)
+        if (supportCode != RESPONSE_OK) {
+          return@withMyketService mapResponseCodeError(supportCode)
+        }
+        restorePurchasesInternal(
+          binder = binder,
+          packageName = context.packageName,
+          publicKey = cfg.publicKey,
+          expectedSku = cfg.proSku,
+        )
       }
         ?: MyketPurchaseResult.Error(
           reasonFa = "اتصال به سرویس مایکت برقرار نشد.",
@@ -186,25 +252,47 @@ object MyketBillingManager {
 
   suspend fun fetchSkuDetails(context: Context): MyketSkuInfo? =
     withContext(Dispatchers.IO) {
+      if (EditionConfig.isOwnerUnlocked) return@withContext null
       val cfg = EditionConfig.myketBillingConfig
       if (!cfg.isPublicKeySet || !cfg.isSkuSet || !isMyketInstalled(context)) return@withContext null
       withMyketService(context) { binder ->
+        if (callIsBillingSupported(binder, context.packageName) != RESPONSE_OK) {
+          return@withMyketService null
+        }
         val queryBundle =
           Bundle().apply { putStringArrayList("ITEM_ID_LIST", arrayListOf(cfg.proSku)) }
         val res = callGetSkuDetails(binder, context.packageName, queryBundle) ?: return@withMyketService null
-        if (res.getInt("RESPONSE_CODE", -1) != RESPONSE_OK) return@withMyketService null
+        if (getResponseCodeFromBundle(res) != RESPONSE_OK) return@withMyketService null
         val list = res.getStringArrayList("DETAILS_LIST") ?: return@withMyketService null
-        val firstJson = list.firstOrNull() ?: return@withMyketService null
-        val obj = JSONObject(firstJson)
-        MyketSkuInfo(
-          sku = obj.optString("productId", cfg.proSku),
-          priceText = obj.optString("price", ""),
-          title = obj.optString("title", "نسخه حرفه‌ای ثبتایم"),
-        )
+        for (itemJson in list) {
+          val obj = runCatching { JSONObject(itemJson) }.getOrNull() ?: continue
+          val productId = obj.optString("productId")
+          if (productId == cfg.proSku) {
+            return@withMyketService MyketSkuInfo(
+              sku = productId,
+              priceText = obj.optString("price", ""),
+              title = obj.optString("title", "نسخه حرفه‌ای ثبتایم"),
+            )
+          }
+        }
+        null
       }
     }
 
-  fun handleCheckoutResult(resultCode: Int, data: Intent?): MyketPurchaseResult {
+  fun handleCheckoutResult(
+    resultCode: Int,
+    data: Intent?,
+    expectedPackageName: String? = null,
+  ): MyketPurchaseResult {
+    val expectedPayload = pendingDeveloperPayload
+    pendingDeveloperPayload = null
+
+    if (EditionConfig.isOwnerUnlocked) {
+      return MyketPurchaseResult.Error(
+        reasonFa = "نسخه شخصی مالک نیازی به پرداخت مایکت ندارد.",
+        code = MyketBillingError.EDITION_NOT_MYKET,
+      )
+    }
     if (resultCode == Activity.RESULT_CANCELED) {
       return MyketPurchaseResult.Error(
         reasonFa = "خرید توسط کاربر لغو شد.",
@@ -217,14 +305,21 @@ object MyketBillingManager {
         code = MyketBillingError.UNKNOWN,
       )
     }
-    val responseCode = data.getIntExtra("RESPONSE_CODE", -1)
+    val responseCode = getResponseCodeFromIntent(data)
     if (responseCode != RESPONSE_OK) {
       return mapResponseCodeError(responseCode)
     }
     val purchaseData = data.getStringExtra("INAPP_PURCHASE_DATA").orEmpty()
     val signature = data.getStringExtra("INAPP_DATA_SIGNATURE").orEmpty()
     val cfg = EditionConfig.myketBillingConfig
-    return verifyPurchasePayload(purchaseData, signature, cfg.publicKey, cfg.proSku)
+    return verifyPurchasePayload(
+      purchaseDataJson = purchaseData,
+      signatureBase64 = signature,
+      publicKeyBase64 = cfg.publicKey,
+      expectedSku = cfg.proSku,
+      expectedPackageName = expectedPackageName,
+      expectedDeveloperPayload = expectedPayload,
+    )
   }
 
   fun verifyPurchasePayload(
@@ -232,8 +327,15 @@ object MyketBillingManager {
     signatureBase64: String,
     publicKeyBase64: String,
     expectedSku: String,
+    expectedPackageName: String? = null,
+    expectedDeveloperPayload: String? = null,
   ): MyketPurchaseResult {
-    if (publicKeyBase64.isBlank() || purchaseDataJson.isBlank() || signatureBase64.isBlank()) {
+    if (
+      publicKeyBase64.isBlank() ||
+        expectedSku.isBlank() ||
+        purchaseDataJson.isBlank() ||
+        signatureBase64.isBlank()
+    ) {
       return MyketPurchaseResult.Error(
         reasonFa = "اطلاعات امضا یا کلید عمومی مایکت ناقص است.",
         code = MyketBillingError.SIGNATURE_INVALID,
@@ -249,16 +351,52 @@ object MyketBillingManager {
     return runCatching {
       val json = JSONObject(purchaseDataJson)
       val sku = json.optString("productId")
-      val state = json.optInt("purchaseState", 0)
+      val pkg = json.optString("packageName")
+      val state = if (json.has("purchaseState")) json.optInt("purchaseState", -1) else -1
       val orderId = json.optString("orderId", "")
       val token = json.optString("purchaseToken", "")
-      if (sku != expectedSku || state != 0) {
-        MyketPurchaseResult.Error(
-          reasonFa = "شناسه محصول یا وضعیت خرید معتبر نیست.",
-          code = MyketBillingError.SIGNATURE_INVALID,
-        )
-      } else {
-        MyketPurchaseResult.Verified(orderId = orderId, purchaseToken = token)
+      val payload = json.optString("developerPayload", "")
+
+      val packageMismatch =
+        !expectedPackageName.isNullOrBlank() && pkg.isNotBlank() && pkg != expectedPackageName
+      val payloadMismatch =
+        !expectedDeveloperPayload.isNullOrBlank() &&
+          payload.isNotBlank() &&
+          payload != expectedDeveloperPayload
+
+      when {
+        sku != expectedSku ->
+          MyketPurchaseResult.Error(
+            reasonFa = "شناسه محصول در رسید خرید با نسخه برنامه مطابقت ندارد.",
+            code = MyketBillingError.SIGNATURE_INVALID,
+          )
+        packageMismatch ->
+          MyketPurchaseResult.Error(
+            reasonFa = "شناسه بسته در رسید خرید معتبر نیست.",
+            code = MyketBillingError.SIGNATURE_INVALID,
+          )
+        payloadMismatch ->
+          MyketPurchaseResult.Error(
+            reasonFa = "شناسه امنیتی تراکنش مایکت مطابقت ندارد.",
+            code = MyketBillingError.SIGNATURE_INVALID,
+          )
+        state != 0 ->
+          MyketPurchaseResult.Error(
+            reasonFa = "وضعیت خرید در رسید مایکت معتبر یا فعال نیست.",
+            code = MyketBillingError.SIGNATURE_INVALID,
+          )
+        token.isBlank() ->
+          MyketPurchaseResult.Error(
+            reasonFa = "توکن خرید در رسید مایکت وجود ندارد.",
+            code = MyketBillingError.SIGNATURE_INVALID,
+          )
+        else ->
+          MyketPurchaseResult.Verified(
+            orderId = orderId,
+            purchaseToken = token,
+            purchaseDataJson = purchaseDataJson,
+            signatureBase64 = signatureBase64,
+          )
       }
     }.getOrElse {
       MyketPurchaseResult.Error(
@@ -274,13 +412,14 @@ object MyketBillingManager {
     signatureBase64: String,
   ): Boolean {
     return runCatching {
-      val decodedKey = Base64.decode(base64PublicKey, Base64.DEFAULT)
+      val cleanKey = base64PublicKey.replace("\\s".toRegex(), "")
+      val decodedKey = Base64.decode(cleanKey, Base64.DEFAULT)
       val keyFactory = KeyFactory.getInstance("RSA")
       val publicKey = keyFactory.generatePublic(X509EncodedKeySpec(decodedKey))
       val sig = Signature.getInstance("SHA1withRSA")
       sig.initVerify(publicKey)
       sig.update(signedData.toByteArray(Charsets.UTF_8))
-      sig.verify(Base64.decode(signatureBase64, Base64.DEFAULT))
+      sig.verify(Base64.decode(signatureBase64.trim(), Base64.DEFAULT))
     }.getOrDefault(false)
   }
 
@@ -290,28 +429,66 @@ object MyketBillingManager {
     publicKey: String,
     expectedSku: String,
   ): MyketPurchaseResult {
-    val bundle = callGetPurchases(binder, packageName) ?: return MyketPurchaseResult.Error(
-      reasonFa = "دریافت سوابق خرید از مایکت ناموفق بود.",
-      code = MyketBillingError.SERVICE_UNAVAILABLE,
-    )
-    val responseCode = bundle.getInt("RESPONSE_CODE", -1)
-    if (responseCode != RESPONSE_OK) return mapResponseCodeError(responseCode)
+    var continuationToken: String? = null
+    do {
+      val bundle =
+        callGetPurchases(binder, packageName, continuationToken)
+          ?: return MyketPurchaseResult.Error(
+            reasonFa = "دریافت سوابق خرید از مایکت ناموفق بود.",
+            code = MyketBillingError.SERVICE_UNAVAILABLE,
+          )
+      val responseCode = getResponseCodeFromBundle(bundle)
+      if (responseCode != RESPONSE_OK) return mapResponseCodeError(responseCode)
 
-    val itemList = bundle.getStringArrayList("INAPP_PURCHASE_ITEM_LIST") ?: emptyList()
-    val dataList = bundle.getStringArrayList("INAPP_PURCHASE_DATA_LIST") ?: emptyList()
-    val sigList = bundle.getStringArrayList("INAPP_DATA_SIGNATURE_LIST") ?: emptyList()
+      val itemList = bundle.getStringArrayList("INAPP_PURCHASE_ITEM_LIST") ?: emptyList()
+      val dataList = bundle.getStringArrayList("INAPP_PURCHASE_DATA_LIST") ?: emptyList()
+      val sigList = bundle.getStringArrayList("INAPP_DATA_SIGNATURE_LIST") ?: emptyList()
 
-    for (i in itemList.indices) {
-      if (itemList[i] == expectedSku && i < dataList.size && i < sigList.size) {
-        val verified = verifyPurchasePayload(dataList[i], sigList[i], publicKey, expectedSku)
-        if (verified is MyketPurchaseResult.Verified) return verified
+      for (i in itemList.indices) {
+        if (itemList[i] == expectedSku && i < dataList.size && i < sigList.size) {
+          val verified =
+            verifyPurchasePayload(
+              purchaseDataJson = dataList[i],
+              signatureBase64 = sigList[i],
+              publicKeyBase64 = publicKey,
+              expectedSku = expectedSku,
+              expectedPackageName = packageName,
+            )
+          if (verified is MyketPurchaseResult.Verified) return verified
+        }
       }
-    }
+
+      continuationToken = bundle.getString("INAPP_CONTINUATION_TOKEN")?.takeIf { it.isNotBlank() }
+    } while (continuationToken != null)
 
     return MyketPurchaseResult.Error(
       reasonFa = "سابقه خرید فعالی برای نسخه حرفه‌ای در حساب مایکت یافت نشد.",
-      code = MyketBillingError.UNKNOWN,
+      code = MyketBillingError.NO_PURCHASE_FOUND,
     )
+  }
+
+  private fun getResponseCodeFromBundle(bundle: Bundle?): Int {
+    if (bundle == null) return RESPONSE_ERROR
+    @Suppress("DEPRECATION")
+    return when (val raw = bundle.get("RESPONSE_CODE")) {
+      null -> RESPONSE_OK
+      is Int -> raw
+      is Long -> raw.toInt()
+      is Number -> raw.toInt()
+      else -> RESPONSE_ERROR
+    }
+  }
+
+  private fun getResponseCodeFromIntent(intent: Intent): Int {
+    val extras = intent.extras ?: return RESPONSE_ERROR
+    @Suppress("DEPRECATION")
+    return when (val raw = extras.get("RESPONSE_CODE")) {
+      null -> RESPONSE_OK
+      is Int -> raw
+      is Long -> raw.toInt()
+      is Number -> raw.toInt()
+      else -> RESPONSE_ERROR
+    }
   }
 
   private fun mapResponseCodeError(code: Int): MyketPurchaseResult.Error =
@@ -325,8 +502,23 @@ object MyketBillingManager {
         )
       RESPONSE_BILLING_UNAVAILABLE ->
         MyketPurchaseResult.Error(
-          "سرویس پرداخت مایکت در دسترس نیست (وارد حساب مایکت شوید).",
+          "سرویس پرداخت مایکت در دسترس نیست (لطفاً وارد حساب مایکت شوید).",
           MyketBillingError.BILLING_UNAVAILABLE,
+        )
+      RESPONSE_ITEM_UNAVAILABLE ->
+        MyketPurchaseResult.Error(
+          "محصول مورد نظر در مایکت یافت نشد یا هنوز منتشر نشده است.",
+          MyketBillingError.ITEM_UNAVAILABLE,
+        )
+      RESPONSE_DEVELOPER_ERROR ->
+        MyketPurchaseResult.Error(
+          "خطای پیکربندی پرداخت مایکت (شناسه بسته یا درخواست نامعتبر).",
+          MyketBillingError.DEVELOPER_ERROR,
+        )
+      RESPONSE_ERROR ->
+        MyketPurchaseResult.Error(
+          "خطای داخلی درگاه پرداخت مایکت رخ داد. لطفاً مجدداً تلاش کنید.",
+          MyketBillingError.SERVICE_UNAVAILABLE,
         )
       else ->
         MyketPurchaseResult.Error(
@@ -339,26 +531,67 @@ object MyketBillingManager {
     context: Context,
     block: (IBinder) -> T,
   ): T? =
-    withTimeoutOrNull(8000L) {
-      suspendCancellableCoroutine { cont ->
-        val intent = Intent(MYKET_BIND_ACTION).setPackage(MYKET_PACKAGE)
-        val conn =
-          object : ServiceConnection {
-            override fun onServiceConnected(name: ComponentName?, service: IBinder?) {
-              val result = service?.let { runCatching { block(it) }.getOrNull() }
-              runCatching { context.unbindService(this) }
-              if (cont.isActive) cont.resume(result)
-            }
+    withContext(Dispatchers.IO) {
+      withTimeoutOrNull(10_000L) {
+        val connection = connectToMyketService(context) ?: return@withTimeoutOrNull null
+        val (binder, serviceConn) = connection
+        try {
+          runCatching { block(binder) }.getOrNull()
+        } finally {
+          runCatching { context.unbindService(serviceConn) }
+        }
+      }
+    }
 
-            override fun onServiceDisconnected(name: ComponentName?) {
-              if (cont.isActive) cont.resume(null)
+  private suspend fun connectToMyketService(
+    context: Context,
+  ): Pair<IBinder, ServiceConnection>? =
+    suspendCancellableCoroutine { cont ->
+      val intent = Intent(MYKET_BIND_ACTION).setPackage(MYKET_PACKAGE)
+      val completed = AtomicBoolean(false)
+      val conn =
+        object : ServiceConnection {
+          override fun onServiceConnected(name: ComponentName?, service: IBinder?) {
+            if (completed.compareAndSet(false, true) && cont.isActive) {
+              if (service != null) {
+                cont.resume(service to this)
+              } else {
+                runCatching { context.unbindService(this) }
+                cont.resume(null)
+              }
             }
           }
-        val bound = runCatching { context.bindService(intent, conn, Context.BIND_AUTO_CREATE) }.getOrDefault(false)
-        if (!bound && cont.isActive) {
-          cont.resume(null)
+
+          override fun onServiceDisconnected(name: ComponentName?) {
+            if (completed.compareAndSet(false, true) && cont.isActive) {
+              cont.resume(null)
+            }
+          }
+
+          override fun onBindingDied(name: ComponentName?) {
+            if (completed.compareAndSet(false, true) && cont.isActive) {
+              runCatching { context.unbindService(this) }
+              cont.resume(null)
+            }
+          }
+
+          override fun onNullBinding(name: ComponentName?) {
+            if (completed.compareAndSet(false, true) && cont.isActive) {
+              runCatching { context.unbindService(this) }
+              cont.resume(null)
+            }
+          }
         }
-        cont.invokeOnCancellation { runCatching { context.unbindService(conn) } }
+      val bound =
+        runCatching { context.bindService(intent, conn, Context.BIND_AUTO_CREATE) }
+          .getOrDefault(false)
+      if (!bound && completed.compareAndSet(false, true) && cont.isActive) {
+        cont.resume(null)
+      }
+      cont.invokeOnCancellation {
+        if (completed.compareAndSet(false, true)) {
+          runCatching { context.unbindService(conn) }
+        }
       }
     }
 
@@ -422,7 +655,11 @@ object MyketBillingManager {
     }
   }
 
-  private fun callGetPurchases(binder: IBinder, pkg: String): Bundle? {
+  private fun callGetPurchases(
+    binder: IBinder,
+    pkg: String,
+    continuationToken: String?,
+  ): Bundle? {
     val data = Parcel.obtain()
     val reply = Parcel.obtain()
     return try {
@@ -430,7 +667,7 @@ object MyketBillingManager {
       data.writeInt(3)
       data.writeString(pkg)
       data.writeString("inapp")
-      data.writeString(null)
+      data.writeString(continuationToken)
       binder.transact(TX_GET_PURCHASES, data, reply, 0)
       reply.readException()
       if (reply.readInt() != 0) Bundle.CREATOR.createFromParcel(reply) else null

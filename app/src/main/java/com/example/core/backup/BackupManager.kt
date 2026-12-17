@@ -45,7 +45,10 @@ data class BackupRestoreSummary(
  */
 object BackupManager {
   private const val SCHEMA_VERSION = 1
-  private const val BACKUP_DIR = "sabttime_backups"
+  private val BACKUP_DIR: String
+    get() = "sabttime_backups${com.example.core.edition.EditionConfig.storageSuffix}"
+  private val DOWNLOAD_SUBFOLDER: String
+    get() = if (com.example.core.edition.EditionConfig.isOwnerUnlocked) "SabttimeOwner" else "Sabttime"
 
   suspend fun createSnapshot(context: Context): BackupSnapshotMeta =
     withContext(Dispatchers.IO) {
@@ -142,7 +145,7 @@ object BackupManager {
           ContentValues().apply {
             put(MediaStore.Downloads.DISPLAY_NAME, fileName)
             put(MediaStore.Downloads.MIME_TYPE, "application/json")
-            put(MediaStore.Downloads.RELATIVE_PATH, "${Environment.DIRECTORY_DOWNLOADS}/Sabttime")
+            put(MediaStore.Downloads.RELATIVE_PATH, "${Environment.DIRECTORY_DOWNLOADS}/$DOWNLOAD_SUBFOLDER")
             put(MediaStore.Downloads.IS_PENDING, 1)
           }
         val resolver = context.contentResolver
@@ -153,9 +156,9 @@ object BackupManager {
         values.clear()
         values.put(MediaStore.Downloads.IS_PENDING, 0)
         resolver.update(uri, values, null, null)
-        "Download/Sabttime/$fileName"
+        "Download/$DOWNLOAD_SUBFOLDER/$fileName"
       } else {
-        val outDir = File(context.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS), "Sabttime").apply { mkdirs() }
+        val outDir = File(context.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS), DOWNLOAD_SUBFOLDER).apply { mkdirs() }
         val outFile = File(outDir, fileName)
         outFile.writeBytes(bytes)
         outFile.absolutePath

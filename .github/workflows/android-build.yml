@@ -41,22 +41,40 @@ jobs:
           keytool -list -keystore my-upload-key.jks \
             -storepass "$STORE_PASSWORD" -alias upload
 
-      - name: Build signed Release APK
+      - name: Run unit tests (Myket & Owner editions)
+        run: |
+          ./gradlew --no-daemon testDebugUnitTest -Psabttime.edition=myketStore
+          ./gradlew --no-daemon testDebugUnitTest -Psabttime.edition=ownerUnlocked
+
+      - name: Build and verify Myket Release APK
         env:
           KEYSTORE_PATH: ${{ github.workspace }}/my-upload-key.jks
           STORE_PASSWORD: ${{ secrets.STORE_PASSWORD }}
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
         run: |
-          ./gradlew --no-daemon assembleRelease \
-            -Psabttime.edition=myketStore
+          ./gradlew --no-daemon assembleRelease -Psabttime.edition=myketStore
+          mkdir -p dist-apks
+          cp app/build/outputs/apk/release/app-release.apk dist-apks/SabtTime-Myket.apk
+          "$ANDROID_HOME/build-tools/36.0.0/aapt2" dump badging dist-apks/SabtTime-Myket.apk | grep "name='com.aistudio.sabttime.jvqrtx'"
+
+      - name: Build and verify Owner Release APK
+        env:
+          KEYSTORE_PATH: ${{ github.workspace }}/my-upload-key.jks
+          STORE_PASSWORD: ${{ secrets.STORE_PASSWORD }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: |
+          ./gradlew --no-daemon assembleRelease -Psabttime.edition=ownerUnlocked
+          mkdir -p dist-apks
+          cp app/build/outputs/apk/release/app-release.apk dist-apks/SabtTime-Owner.apk
+          "$ANDROID_HOME/build-tools/36.0.0/aapt2" dump badging dist-apks/SabtTime-Owner.apk | grep "name='com.aistudio.sabttime.jvqrtx.owner'"
 
       - name: Remove signing keystore
         if: always()
         run: rm -f my-upload-key.jks
 
-      - name: Upload Release APK
+      - name: Upload SabtTime Release APKs
         uses: actions/upload-artifact@v4
         with:
-          name: SABTTIME-Release-APK
-          path: app/build/outputs/apk/release/*.apk
+          name: SABTTIME-Release-APKs
+          path: dist-apks/*.apk
           if-no-files-found: error

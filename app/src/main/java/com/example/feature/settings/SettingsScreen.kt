@@ -54,6 +54,7 @@ import com.example.core.calendar.PersianDigits
 import com.example.core.designsystem.LocalSabttimeTheme
 import com.example.core.designsystem.SabttimeFontSpec
 import com.example.core.designsystem.SabttimeThemeSpec
+import com.example.core.edition.AppEdition
 import com.example.core.edition.EditionConfig
 import com.example.core.preferences.SupervisorCardLayout
 import com.example.core.preferences.SupervisorChartLayout
@@ -117,8 +118,14 @@ fun SettingsScreen(
     ) {
       val subPage = activeSubPage
       if (subPage == null) {
+        val isMyketEdition = uiState.edition == AppEdition.MYKET_STORE
         item {
-          SabttimeThemedCard(theme = activeTheme, headerBandTitle = "تنظیمات و شخصی‌سازی ثبتایم") {
+          SabttimeThemedCard(
+            theme = activeTheme,
+            headerBandTitle =
+              if (isMyketEdition) "تنظیمات و شخصی‌سازی ثبتایم"
+              else "تنظیمات ${EditionConfig.appDisplayName} • ${uiState.edition.persianTitle}",
+          ) {
             Row(
               modifier = Modifier.fillMaxWidth(),
               verticalAlignment = Alignment.CenterVertically,
@@ -213,58 +220,60 @@ fun SettingsScreen(
           )
         }
 
-        item {
-          SettingsMenuTile(
-            title = if (uiState.isProUnlocked) "امکانات نسخه حرفه‌ای (PRO باز)" else "خرید نسخه حرفه‌ای (PRO) از مایکت",
-            subtitle =
-              if (uiState.isProUnlocked) "تمام قابلیت‌های حرفه‌ای و تب سرپرست فعال است"
-              else "باز کردن تب سرپرست، تم‌ها، فونت‌ها، تنظیمات صوتی پیشرفته و خروجی‌های PDF/Excel",
-            icon = Icons.Rounded.WorkspacePremium,
-            theme = activeTheme,
-            testTag = "settings_open_pro_upgrade",
-            onClick = onOpenProUpgrade,
-          )
-        }
+        if (isMyketEdition) {
+          item {
+            SettingsMenuTile(
+              title = if (uiState.isProUnlocked) "امکانات نسخه حرفه‌ای (PRO باز)" else "خرید نسخه حرفه‌ای (PRO) از مایکت",
+              subtitle =
+                if (uiState.isProUnlocked) "تمام قابلیت‌های حرفه‌ای و تب سرپرست فعال است"
+                else "باز کردن تب سرپرست، تم‌ها، فونت‌ها، تنظیمات صوتی پیشرفته و خروجی‌های PDF/Excel",
+              icon = Icons.Rounded.WorkspacePremium,
+              theme = activeTheme,
+              testTag = "settings_open_pro_upgrade",
+              onClick = onOpenProUpgrade,
+            )
+          }
 
-        item {
-          SettingsMenuTile(
-            title = "امتیازدهی به ثبتایم در مایکت",
-            subtitle = "ثبت نظر و ۵ ستاره برای حمایت از توسعه برنامه",
-            icon = Icons.Rounded.StarRate,
-            theme = activeTheme,
-            testTag = "settings_rate_myket_button",
-            onClick = {
-              if (!MyketBillingManager.isMyketInstalled(context)) {
-                onShowMessage("فروشگاه مایکت روی دستگاه نصب نیست.")
-                return@SettingsMenuTile
-              }
-              val pkg = context.packageName
-              val launched =
-                runCatching {
-                  context.startActivity(
-                    Intent(Intent.ACTION_VIEW, Uri.parse("myket://comment?id=$pkg")).apply {
-                      setPackage("ir.mservices.market")
-                    }
-                  )
-                }.isSuccess ||
+          item {
+            SettingsMenuTile(
+              title = "امتیازدهی به ثبتایم در مایکت",
+              subtitle = "ثبت نظر و ۵ ستاره برای حمایت از توسعه برنامه",
+              icon = Icons.Rounded.StarRate,
+              theme = activeTheme,
+              testTag = "settings_rate_myket_button",
+              onClick = {
+                if (!MyketBillingManager.isMyketInstalled(context)) {
+                  onShowMessage("فروشگاه مایکت روی دستگاه نصب نیست.")
+                  return@SettingsMenuTile
+                }
+                val pkg = context.packageName
+                val launched =
                   runCatching {
                     context.startActivity(
-                      Intent(Intent.ACTION_VIEW, Uri.parse("myket://details?id=$pkg")).apply {
+                      Intent(Intent.ACTION_VIEW, Uri.parse("myket://comment?id=$pkg")).apply {
                         setPackage("ir.mservices.market")
                       }
                     )
-                  }.isSuccess
-              if (!launched) {
-                onShowMessage("باز کردن صفحه ثبتایم در مایکت ناموفق بود.")
-              }
-            },
-          )
+                  }.isSuccess ||
+                    runCatching {
+                      context.startActivity(
+                        Intent(Intent.ACTION_VIEW, Uri.parse("myket://details?id=$pkg")).apply {
+                          setPackage("ir.mservices.market")
+                        }
+                      )
+                    }.isSuccess
+                if (!launched) {
+                  onShowMessage("باز کردن صفحه ثبتایم در مایکت ناموفق بود.")
+                }
+              },
+            )
+          }
         }
 
         item {
           SettingsMenuTile(
             title = "درباره برنامه",
-            subtitle = "ثبتایم نسخه ${PersianDigits.convert(EditionConfig.versionName)} • حریم خصوصی آفلاین",
+            subtitle = "${EditionConfig.appDisplayName} نسخه ${PersianDigits.convert(EditionConfig.versionName)} • ${uiState.edition.persianTitle}",
             icon = Icons.Rounded.Info,
             theme = activeTheme,
             testTag = "settings_menu_about",

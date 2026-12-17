@@ -18,7 +18,7 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withContext
 
 private val Context.sabttimeDataStore: DataStore<Preferences> by
-  preferencesDataStore(name = "sabttime_preferences")
+  preferencesDataStore(name = "sabttime_preferences${com.example.core.edition.EditionConfig.storageSuffix}")
 
 enum class DashboardCardId(val id: String, val titleFa: String) {
   QUICK_WORKLOG("quick_worklog", "ثبت ساعت کاری"),
@@ -78,7 +78,9 @@ data class UserPreferences(
   val dashboardOrder: List<DashboardCardId> = DashboardCardId.defaultOrder,
   val hiddenDashboardCards: Set<DashboardCardId> = emptySet(),
   val patternLockHash: String = "",
-  val isMyketProVerified: Boolean = false,
+  val myketPurchaseDataJson: String = "",
+  val myketPurchaseSignature: String = "",
+  val myketOrderId: String = "",
   // Supervisor preferences
   val supervisorName: String = "",
   val supervisorPasswordHash: String = "",
@@ -109,7 +111,9 @@ class UserPreferencesRepository(private val context: Context) {
     val DASHBOARD_ORDER = stringPreferencesKey("dashboard_card_order_v2")
     val HIDDEN_DASHBOARD_CARDS = stringPreferencesKey("hidden_dashboard_cards_v2")
     val PATTERN_LOCK_HASH = stringPreferencesKey("pattern_lock_hash")
-    val MYKET_PRO_VERIFIED = booleanPreferencesKey("myket_pro_verified")
+    val MYKET_PURCHASE_DATA = stringPreferencesKey("myket_purchase_data_json")
+    val MYKET_PURCHASE_SIGNATURE = stringPreferencesKey("myket_purchase_signature")
+    val MYKET_ORDER_ID = stringPreferencesKey("myket_order_id")
     val SUPERVISOR_NAME = stringPreferencesKey("supervisor_name")
     val SUPERVISOR_PASSWORD_HASH = stringPreferencesKey("supervisor_password_hash")
     val SUPERVISOR_CARD_LAYOUT = stringPreferencesKey("supervisor_card_layout")
@@ -145,7 +149,9 @@ class UserPreferencesRepository(private val context: Context) {
           dashboardOrder = DashboardCardId.parseOrder(prefs[Keys.DASHBOARD_ORDER]),
           hiddenDashboardCards = hiddenSet,
           patternLockHash = prefs[Keys.PATTERN_LOCK_HASH] ?: "",
-          isMyketProVerified = prefs[Keys.MYKET_PRO_VERIFIED] ?: false,
+          myketPurchaseDataJson = prefs[Keys.MYKET_PURCHASE_DATA] ?: "",
+          myketPurchaseSignature = prefs[Keys.MYKET_PURCHASE_SIGNATURE] ?: "",
+          myketOrderId = prefs[Keys.MYKET_ORDER_ID] ?: "",
           supervisorName = prefs[Keys.SUPERVISOR_NAME] ?: "",
           supervisorPasswordHash = prefs[Keys.SUPERVISOR_PASSWORD_HASH] ?: "",
           supervisorCardLayout = SupervisorCardLayout.fromId(prefs[Keys.SUPERVISOR_CARD_LAYOUT]),
@@ -249,9 +255,27 @@ class UserPreferencesRepository(private val context: Context) {
     }
   }
 
-  suspend fun setMyketProVerified(verified: Boolean) {
+  suspend fun setMyketVerifiedReceipt(
+    purchaseDataJson: String,
+    signatureBase64: String,
+    orderId: String,
+  ) {
     withContext(Dispatchers.IO) {
-      context.sabttimeDataStore.edit { prefs -> prefs[Keys.MYKET_PRO_VERIFIED] = verified }
+      context.sabttimeDataStore.edit { prefs ->
+        prefs[Keys.MYKET_PURCHASE_DATA] = purchaseDataJson
+        prefs[Keys.MYKET_PURCHASE_SIGNATURE] = signatureBase64
+        prefs[Keys.MYKET_ORDER_ID] = orderId
+      }
+    }
+  }
+
+  suspend fun clearMyketVerifiedReceipt() {
+    withContext(Dispatchers.IO) {
+      context.sabttimeDataStore.edit { prefs ->
+        prefs.remove(Keys.MYKET_PURCHASE_DATA)
+        prefs.remove(Keys.MYKET_PURCHASE_SIGNATURE)
+        prefs.remove(Keys.MYKET_ORDER_ID)
+      }
     }
   }
 

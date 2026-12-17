@@ -50,6 +50,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.core.designsystem.CardArrangementStyle
 import com.example.core.designsystem.LocalSabttimeTheme
 import com.example.core.designsystem.SabttimeThemeSpec
+import com.example.core.edition.AppEdition
 import com.example.core.preferences.DashboardCardId
 import com.example.ui.SabttimeUiState
 import com.example.ui.components.SabttimeThemedBackdrop
@@ -104,7 +105,9 @@ fun HomeScreen(
         contentPadding = PaddingValues(horizontal = 16.dp, vertical = 14.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
       ) {
-        // Header + Toolbar + PRO Upgrade Card arranged distinctly by active Theme!
+        val showMyketBanner = uiState.edition == AppEdition.MYKET_STORE
+
+        // Header + Toolbar + PRO Upgrade Card (Myket only) arranged distinctly by active Theme!
         when (theme.cardArrangement) {
           CardArrangementStyle.FLOATING_LAYERED -> {
             item {
@@ -130,31 +133,37 @@ fun HomeScreen(
                 }
               }
             }
-            item {
-              DashboardProPurchaseBanner(
-                uiState = uiState,
-                theme = theme,
-                onOpenProUpgrade = onOpenProUpgrade,
-              )
+            if (showMyketBanner) {
+              item {
+                DashboardProPurchaseBanner(
+                  uiState = uiState,
+                  theme = theme,
+                  onOpenProUpgrade = onOpenProUpgrade,
+                )
+              }
             }
           }
 
           CardArrangementStyle.SPLIT_BANNER_GRID -> {
             item {
-              Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-              ) {
-                Box(modifier = Modifier.weight(1.1f)) {
-                  JalaliHeroBannerCard(uiState = uiState, theme = theme)
+              if (showMyketBanner) {
+                Row(
+                  modifier = Modifier.fillMaxWidth(),
+                  horizontalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                  Box(modifier = Modifier.weight(1.1f)) {
+                    JalaliHeroBannerCard(uiState = uiState, theme = theme)
+                  }
+                  Box(modifier = Modifier.weight(0.9f)) {
+                    DashboardProPurchaseBanner(
+                      uiState = uiState,
+                      theme = theme,
+                      onOpenProUpgrade = onOpenProUpgrade,
+                    )
+                  }
                 }
-                Box(modifier = Modifier.weight(0.9f)) {
-                  DashboardProPurchaseBanner(
-                    uiState = uiState,
-                    theme = theme,
-                    onOpenProUpgrade = onOpenProUpgrade,
-                  )
-                }
+              } else {
+                JalaliHeroBannerCard(uiState = uiState, theme = theme)
               }
             }
             item {
@@ -169,12 +178,14 @@ fun HomeScreen(
           }
 
           CardArrangementStyle.HORIZONTAL_RIBBON -> {
-            item {
-              DashboardProPurchaseBanner(
-                uiState = uiState,
-                theme = theme,
-                onOpenProUpgrade = onOpenProUpgrade,
-              )
+            if (showMyketBanner) {
+              item {
+                DashboardProPurchaseBanner(
+                  uiState = uiState,
+                  theme = theme,
+                  onOpenProUpgrade = onOpenProUpgrade,
+                )
+              }
             }
             item { JalaliHeroBannerCard(uiState = uiState, theme = theme) }
             item {
@@ -190,12 +201,14 @@ fun HomeScreen(
 
           else -> {
             item { JalaliHeroBannerCard(uiState = uiState, theme = theme) }
-            item {
-              DashboardProPurchaseBanner(
-                uiState = uiState,
-                theme = theme,
-                onOpenProUpgrade = onOpenProUpgrade,
-              )
+            if (showMyketBanner) {
+              item {
+                DashboardProPurchaseBanner(
+                  uiState = uiState,
+                  theme = theme,
+                  onOpenProUpgrade = onOpenProUpgrade,
+                )
+              }
             }
             item {
               DashboardToolbarCard(

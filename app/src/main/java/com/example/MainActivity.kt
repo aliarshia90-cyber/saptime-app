@@ -145,8 +145,13 @@ private fun SabttimeMainScaffold(
   val snackbarHostState = remember { SnackbarHostState() }
   val coroutineScope = rememberCoroutineScope()
 
+  val isMyketEdition = uiState.edition == com.example.core.edition.AppEdition.MYKET_STORE
   var showProUpgrade by remember { mutableStateOf(false) }
   var showExitConfirmDialog by remember { mutableStateOf(false) }
+
+  val openProUpgradeIfMyket: () -> Unit = {
+    if (isMyketEdition) showProUpgrade = true
+  }
 
   val navigateTo: (SabttimeDestination) -> Unit = { dest ->
     viewModel.triggerClickFeedback()
@@ -158,7 +163,7 @@ private fun SabttimeMainScaffold(
     }
   }
 
-  BackHandler(enabled = showProUpgrade) {
+  BackHandler(enabled = isMyketEdition && showProUpgrade) {
     showProUpgrade = false
   }
 
@@ -212,16 +217,18 @@ private fun SabttimeMainScaffold(
     )
   }
 
-  uiState.lockedProPrompt?.let { prompt ->
-    LockedProInfoDialog(
-      prompt = prompt,
-      uiState = uiState,
-      onOpenUpgrade = {
-        viewModel.dismissLockedProPrompt()
-        showProUpgrade = true
-      },
-      onDismiss = viewModel::dismissLockedProPrompt,
-    )
+  if (isMyketEdition) {
+    uiState.lockedProPrompt?.let { prompt ->
+      LockedProInfoDialog(
+        prompt = prompt,
+        uiState = uiState,
+        onOpenUpgrade = {
+          viewModel.dismissLockedProPrompt()
+          openProUpgradeIfMyket()
+        },
+        onDismiss = viewModel::dismissLockedProPrompt,
+      )
+    }
   }
 
   BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
@@ -263,10 +270,10 @@ private fun SabttimeMainScaffold(
         }
 
         Box(modifier = Modifier.weight(1f).fillMaxHeight()) {
-          if (showProUpgrade) {
+          if (isMyketEdition && showProUpgrade) {
             ProUpgradeScreen(
               uiState = uiState,
-              onMyketPurchaseVerified = { _ -> viewModel.onMyketPurchaseVerified() },
+              onMyketPurchaseVerified = { verified -> viewModel.onMyketPurchaseVerified(verified) },
               onShowMessage = { msg ->
                 coroutineScope.launch { snackbarHostState.showSnackbar(msg) }
               },
@@ -284,7 +291,7 @@ private fun SabttimeMainScaffold(
                   onToggleMusicMute = viewModel::toggleMusicMute,
                   onSaveDashboardLayout = viewModel::saveDashboardLayout,
                   onOpenSettings = { navigateTo(SabttimeDestination.SETTINGS) },
-                  onOpenProUpgrade = { showProUpgrade = true },
+                  onOpenProUpgrade = openProUpgradeIfMyket,
                   onOpenDestination = navigateTo,
                 )
               }
@@ -311,7 +318,7 @@ private fun SabttimeMainScaffold(
                 ReportsScreen(
                   isProUnlocked = uiState.isProUnlocked,
                   onNavigate = navigateTo,
-                  onOpenProUpgrade = { showProUpgrade = true },
+                  onOpenProUpgrade = openProUpgradeIfMyket,
                   onLockedProFeature = { title, category ->
                     viewModel.showLockedProPrompt(title, category)
                   },
@@ -321,7 +328,7 @@ private fun SabttimeMainScaffold(
                 SupervisorScreen(
                   uiState = uiState,
                   onSaveSupervisorName = viewModel::setSupervisorName,
-                  onOpenProUpgrade = { showProUpgrade = true },
+                  onOpenProUpgrade = openProUpgradeIfMyket,
                   onShowMessage = { msg ->
                     coroutineScope.launch { snackbarHostState.showSnackbar(msg) }
                   },
@@ -348,7 +355,7 @@ private fun SabttimeMainScaffold(
                   onSelectSupervisorChartLayout = viewModel::setSupervisorChartLayout,
                   onToggleSupervisorChartsEnabled = viewModel::setSupervisorChartsEnabled,
                   onToggleSupervisorReportsEnabled = viewModel::setSupervisorReportsEnabled,
-                  onOpenProUpgrade = { showProUpgrade = true },
+                  onOpenProUpgrade = openProUpgradeIfMyket,
                   onLockedProFeature = { title, category ->
                     viewModel.showLockedProPrompt(title, category)
                   },

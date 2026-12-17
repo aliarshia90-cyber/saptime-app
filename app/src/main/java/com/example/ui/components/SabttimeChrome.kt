@@ -24,6 +24,8 @@ import androidx.compose.material.icons.automirrored.rounded.VolumeUp
 import androidx.compose.material.icons.rounded.DarkMode
 import androidx.compose.material.icons.rounded.LightMode
 import androidx.compose.material.icons.rounded.Lock
+import androidx.compose.material.icons.rounded.WorkspacePremium
+import androidx.compose.ui.graphics.Color
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -98,64 +100,85 @@ fun SabttimeTopBar(
       else -> null
     }
 
-  val editionShortLabel =
-    if (isProUnlocked) {
-      if (edition == AppEdition.OWNER_UNLOCKED) "سازنده" else "PRO"
-    } else {
-      edition.badgeLabel
-    }
-
-  Box(
-    modifier =
-      modifier
-        .fillMaxWidth()
-        .windowInsetsPadding(WindowInsets.statusBars)
-        .padding(horizontal = if (isFloating || isBrutalist) 10.dp else 0.dp, vertical = if (isFloating) 6.dp else 0.dp)
-  ) {
-    Surface(
-      modifier = Modifier.fillMaxWidth(),
-      color = containerColor,
-      shape = shape,
-      border = border,
-      tonalElevation = if (isBrutalist) 0.dp else 2.dp,
-      shadowElevation = if (isFloating) 6.dp else 1.dp,
-    ) {
-      Column {
-        Row(
-          modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 8.dp),
-          verticalAlignment = Alignment.CenterVertically,
-          horizontalArrangement = Arrangement.SpaceBetween,
-        ) {
-          Row(
-            modifier = Modifier.weight(1f),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-          ) {
-            Image(
-              painter = painterResource(id = R.drawable.ic_sabttime_foreground),
-              contentDescription = "لوگوی ثبتایم",
-              contentScale = ContentScale.Crop,
-              modifier =
-                Modifier.size(34.dp)
-                  .clip(resolveThemeIconShape(theme.iconStyle)),
-            )
-            Column(modifier = Modifier.weight(1f, fill = false)) {
-              Text(
-                text = "ثبتایم",
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.onSurface,
-                maxLines = 1,
-              )
-              Text(
-                text = "${currentDestination.labelFa} • ${theme.nameFa}",
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.primary,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-              )
+          val editionShortLabel =
+            if (edition == AppEdition.OWNER_UNLOCKED) {
+              "شخصی"
+            } else if (isProUnlocked) {
+              "PRO"
+            } else {
+              edition.badgeLabel
             }
-          }
+
+          Box(
+            modifier =
+              modifier
+                .fillMaxWidth()
+                .windowInsetsPadding(WindowInsets.statusBars)
+                .padding(horizontal = if (isFloating || isBrutalist) 10.dp else 0.dp, vertical = if (isFloating) 6.dp else 0.dp)
+          ) {
+            Surface(
+              modifier = Modifier.fillMaxWidth(),
+              color = containerColor,
+              shape = shape,
+              border = border,
+              tonalElevation = if (isBrutalist) 0.dp else 2.dp,
+              shadowElevation = if (isFloating) 6.dp else 1.dp,
+            ) {
+              Column {
+                Row(
+                  modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 8.dp),
+                  verticalAlignment = Alignment.CenterVertically,
+                  horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                  Row(
+                    modifier = Modifier.weight(1f),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                  ) {
+                    Box(contentAlignment = Alignment.BottomEnd) {
+                      Image(
+                        painter = painterResource(id = R.drawable.ic_sabttime_foreground),
+                        contentDescription = "لوگوی ${EditionConfig.appDisplayName}",
+                        contentScale = ContentScale.Crop,
+                        modifier =
+                          Modifier.size(34.dp)
+                            .clip(resolveThemeIconShape(theme.iconStyle)),
+                      )
+                      if (edition == AppEdition.OWNER_UNLOCKED) {
+                        Surface(
+                          shape = RoundedCornerShape(50),
+                          color = Color(0xFFE2B95B),
+                          border = BorderStroke(1.dp, Color(0xFF0F2B2F)),
+                          modifier = Modifier.size(14.dp),
+                        ) {
+                          Box(contentAlignment = Alignment.Center) {
+                            Icon(
+                              imageVector = Icons.Rounded.WorkspacePremium,
+                              contentDescription = "نشان نسخه شخصی مالک",
+                              tint = Color(0xFF0F2B2F),
+                              modifier = Modifier.size(9.dp),
+                            )
+                          }
+                        }
+                      }
+                    }
+                    Column(modifier = Modifier.weight(1f, fill = false)) {
+                      Text(
+                        text = EditionConfig.appDisplayName,
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        maxLines = 1,
+                      )
+                      Text(
+                        text = "${currentDestination.labelFa} • ${theme.nameFa}",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.primary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                      )
+                    }
+                  }
 
           Row(
             verticalAlignment = Alignment.CenterVertically,

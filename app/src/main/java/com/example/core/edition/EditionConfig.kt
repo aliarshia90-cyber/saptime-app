@@ -10,16 +10,17 @@ enum class AppEdition(
 ) {
   OWNER_UNLOCKED(
     id = "ownerUnlocked",
-    persianTitle = "نسخه شخصی سازنده (PRO باز)",
-    badgeLabel = "سازنده",
-    description = "تمام قابلیت‌های حرفه‌ای (۶ تم، ۶ فونت، نمودارهای سه‌بعدی، تحلیل‌ها و پشتیبان‌گیری) باز هستند.",
+    persianTitle = "نسخه شخصی مالک",
+    badgeLabel = "نسخه شخصی",
+    description =
+      "نسخه شخصی مالک — تمام قابلیت‌های حرفه‌ای، سرپرستی، گزارش‌ها، نمودارها و پشتیبان‌گیری بدون محدودیت فعال هستند.",
   ),
   MYKET_STORE(
     id = "myketStore",
-    persianTitle = "نسخه انتشار در مایکت",
+    persianTitle = "نسخه عمومی مایکت",
     badgeLabel = "مایکت",
     description =
-      "نسخه رسمی مایکت؛ قابلیت‌های حرفه‌ای پس از خرید درون‌برنامه‌ای تاییدشده مایکت باز می‌شوند.",
+      "نسخه رسمی مایکت؛ قابلیت‌های حرفه‌ای پس از خرید درون‌برنامه‌ای و تأیید امضای دیجیتال رسید مایکت باز می‌شوند.",
   );
 
   companion object {
@@ -47,10 +48,18 @@ object EditionConfig {
   val currentEdition: AppEdition = AppEdition.fromId(BuildConfig.SABTTIME_EDITION)
 
   val isOwnerUnlocked: Boolean =
-    BuildConfig.IS_OWNER_UNLOCKED || currentEdition == AppEdition.OWNER_UNLOCKED
+    BuildConfig.IS_OWNER_UNLOCKED && currentEdition == AppEdition.OWNER_UNLOCKED
+
+  val appDisplayName: String = if (isOwnerUnlocked) "ثبتایم شخصی" else "ثبتایم"
 
   /**
-   * Updated ONLY from persisted verified Myket IAB signature records or live checkout/restore verification.
+   * Keeps Myket storage names unchanged ("sabttime_offline.db", "sabttime_preferences")
+   * for seamless updates while isolating Owner edition storage ("_owner").
+   */
+  val storageSuffix: String = if (isOwnerUnlocked) "_owner" else ""
+
+  /**
+   * Updated ONLY from RSA-SHA1 verified Myket IAB purchase payloads (persisted receipt or live checkout/restore).
    */
   @Volatile var runtimeMyketUnlocked: Boolean = false
 
@@ -61,11 +70,21 @@ object EditionConfig {
   val versionCode: Int = BuildConfig.VERSION_CODE
 
   val myketBillingConfig: MyketBillingConfig =
-    MyketBillingConfig(
-      publicKey = BuildConfig.MYKET_PUBLIC_KEY,
-      proSku = BuildConfig.MYKET_PRO_SKU,
-      isPublicKeySet = BuildConfig.MYKET_PUBLIC_KEY.isNotBlank(),
-      isSkuSet = BuildConfig.MYKET_PRO_SKU.isNotBlank(),
-      isIabSdkIntegrated = true,
-    )
+    if (isOwnerUnlocked) {
+      MyketBillingConfig(
+        publicKey = "",
+        proSku = "",
+        isPublicKeySet = false,
+        isSkuSet = false,
+        isIabSdkIntegrated = false,
+      )
+    } else {
+      MyketBillingConfig(
+        publicKey = BuildConfig.MYKET_PUBLIC_KEY,
+        proSku = BuildConfig.MYKET_PRO_SKU,
+        isPublicKeySet = BuildConfig.MYKET_PUBLIC_KEY.isNotBlank(),
+        isSkuSet = BuildConfig.MYKET_PRO_SKU.isNotBlank(),
+        isIabSdkIntegrated = true,
+      )
+    }
 }

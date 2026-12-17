@@ -101,9 +101,10 @@ object TeamReportExporter {
       val collection =
         if (isImage) MediaStore.Images.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY)
         else MediaStore.Downloads.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY)
+      val exportFolder = if (EditionConfig.isOwnerUnlocked) "SabttimeOwner" else "Sabttime"
       val relativePath =
-        if (isImage) "${Environment.DIRECTORY_PICTURES}/Sabttime"
-        else "${Environment.DIRECTORY_DOWNLOADS}/Sabttime"
+        if (isImage) "${Environment.DIRECTORY_PICTURES}/$exportFolder"
+        else "${Environment.DIRECTORY_DOWNLOADS}/$exportFolder"
       val values =
         ContentValues().apply {
           put(MediaStore.MediaColumns.DISPLAY_NAME, fileName)

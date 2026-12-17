@@ -13,23 +13,42 @@ android {
   compileSdk { version = release(36) { minorApiLevel = 1 } }
 
   defaultConfig {
-    applicationId = "com.aistudio.sabttime.jvqrtx"
+    val sabttimeEdition = providers.gradleProperty("sabttime.edition").getOrElse("myketStore")
+    val myketPublicKey = providers.gradleProperty("sabttime.myket.publicKey").getOrElse("")
+    val myketProSku =
+      providers.gradleProperty("sabttime.myket.proSku").getOrElse("sabttime_pro_lifetime")
+    val isOwnerUnlocked = sabttimeEdition == "ownerUnlocked"
+
+    applicationId =
+      if (isOwnerUnlocked) "com.aistudio.sabttime.jvqrtx.owner" else "com.aistudio.sabttime.jvqrtx"
     minSdk = 24
     targetSdk = 36
     versionCode = 1
     versionName = "1.0.0"
 
-    val sabttimeEdition = (project.findProperty("sabttime.edition") as? String) ?: "myketStore"
-    val myketPublicKey = (project.findProperty("sabttime.myket.publicKey") as? String) ?: ""
-    val myketProSku = (project.findProperty("sabttime.myket.proSku") as? String) ?: "sabttime_pro_lifetime"
-    val isOwnerUnlocked = sabttimeEdition == "ownerUnlocked"
+    manifestPlaceholders["appLabel"] = if (isOwnerUnlocked) "ثبتایم شخصی" else "ثبتایم"
+
+    val effectivePublicKey = if (isOwnerUnlocked) "" else myketPublicKey
+    val effectiveProSku = if (isOwnerUnlocked) "" else myketProSku
 
     buildConfigField("String", "SABTTIME_EDITION", "\"$sabttimeEdition\"")
     buildConfigField("boolean", "IS_OWNER_UNLOCKED", isOwnerUnlocked.toString())
-    buildConfigField("String", "MYKET_PUBLIC_KEY", "\"$myketPublicKey\"")
-    buildConfigField("String", "MYKET_PRO_SKU", "\"$myketProSku\"")
+    buildConfigField("String", "MYKET_PUBLIC_KEY", "\"$effectivePublicKey\"")
+    buildConfigField("String", "MYKET_PRO_SKU", "\"$effectiveProSku\"")
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+  }
+
+  sourceSets {
+    val sabttimeEdition = providers.gradleProperty("sabttime.edition").getOrElse("myketStore")
+    val isOwnerUnlocked = sabttimeEdition == "ownerUnlocked"
+    getByName("main") {
+      res.directories.add(if (isOwnerUnlocked) "src/owner/res" else "src/myket/res")
+    }
+    if (!isOwnerUnlocked) {
+      getByName("debug") { manifest.srcFile("src/myket/AndroidManifest.xml") }
+      getByName("release") { manifest.srcFile("src/myket/AndroidManifest.xml") }
+    }
   }
 
   // Do not remove or modify these signingConfigs. They are necessary for building, installing,
