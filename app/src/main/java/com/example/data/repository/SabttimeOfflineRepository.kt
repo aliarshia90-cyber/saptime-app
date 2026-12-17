@@ -1,0 +1,104 @@
+package com.example.data.repository
+
+import com.example.data.local.SabttimeDatabase
+import com.example.data.local.entity.AttendanceRecordEntity
+import com.example.data.local.entity.CalendarEventEntity
+import com.example.data.local.entity.CustomSalaryItemEntity
+import com.example.data.local.entity.LeaveRecordEntity
+import com.example.data.local.entity.MonthlySalaryConfigEntity
+import com.example.data.local.entity.PrayerSettingsEntity
+import com.example.data.local.entity.WorkShiftEntity
+import kotlinx.coroutines.flow.Flow
+
+class SabttimeOfflineRepository(private val db: SabttimeDatabase) {
+  private val shiftDao = db.workShiftDao()
+  private val attendanceDao = db.attendanceDao()
+  private val leaveDao = db.leaveDao()
+  private val salaryDao = db.salaryDao()
+  private val calendarEventDao = db.calendarEventDao()
+  private val prayerDao = db.prayerSettingsDao()
+
+  val allShifts: Flow<List<WorkShiftEntity>> = shiftDao.observeAllShifts()
+  val allAttendance: Flow<List<AttendanceRecordEntity>> = attendanceDao.observeAllRecords()
+  val allLeaves: Flow<List<LeaveRecordEntity>> = leaveDao.observeAllLeaves()
+  val allSalaryConfigs: Flow<List<MonthlySalaryConfigEntity>> = salaryDao.observeAllMonthConfigs()
+  val allCalendarEvents: Flow<List<CalendarEventEntity>> = calendarEventDao.observeAllEvents()
+  val prayerSettings: Flow<PrayerSettingsEntity?> = prayerDao.observeSettings()
+
+  fun observeMonthAttendance(year: Int, month: Int): Flow<List<AttendanceRecordEntity>> =
+    attendanceDao.observeMonthRecords(year, month)
+
+  fun observeMonthLeaves(year: Int, month: Int): Flow<List<LeaveRecordEntity>> =
+    leaveDao.observeMonthLeaves(year, month)
+
+  fun observeSalaryConfig(monthKey: String): Flow<MonthlySalaryConfigEntity?> =
+    salaryDao.observeMonthConfig(monthKey)
+
+  fun observeCustomSalaryItems(monthKey: String): Flow<List<CustomSalaryItemEntity>> =
+    salaryDao.observeCustomItems(monthKey)
+
+  fun observeMonthEvents(year: Int, month: Int): Flow<List<CalendarEventEntity>> =
+    calendarEventDao.observeMonthEvents(year, month)
+
+  suspend fun ensureInitialDefaults() {
+    if (shiftDao.countShifts() == 0) {
+      shiftDao.upsertShift(
+        WorkShiftEntity(
+          name = "شیفت اداری استاندارد",
+          startMinuteOfDay = 8 * 60,
+          endMinuteOfDay = 16 * 60 + 20,
+          breakAllowedMinutes = 30,
+          graceLateMinutes = 10,
+          isOvernight = false,
+          isDefault = true,
+        )
+      )
+    }
+    if (prayerDao.getSettings() == null) {
+      prayerDao.upsertSettings(PrayerSettingsEntity())
+    }
+  }
+
+  suspend fun saveShift(shift: WorkShiftEntity): Long = shiftDao.upsertShift(shift)
+
+  suspend fun setDefaultShift(shiftId: Long) = shiftDao.setDefaultShift(shiftId)
+
+  suspend fun deleteShift(shiftId: Long) = shiftDao.deleteShift(shiftId)
+
+  suspend fun getAttendance(dateKey: String): AttendanceRecordEntity? =
+    attendanceDao.getByDateKey(dateKey)
+
+  suspend fun saveAttendance(record: AttendanceRecordEntity) = attendanceDao.upsertRecord(record)
+
+  suspend fun deleteAttendance(dateKey: String) = attendanceDao.deleteByDateKey(dateKey)
+
+  suspend fun addLeave(leave: LeaveRecordEntity): Long = leaveDao.insertLeave(leave)
+
+  suspend fun deleteLeave(leaveId: Long) = leaveDao.deleteLeave(leaveId)
+
+  suspend fun getOrCreateSalaryConfig(
+    monthKey: String,
+    year: Int,
+    month: Int,
+  ): MonthlySalaryConfigEntity {
+    return salaryDao.getMonthConfig(monthKey)
+      ?: MonthlySalaryConfigEntity(monthKey = monthKey, jalaliYear = year, jalaliMonth = month)
+        .also { salaryDao.upsertMonthConfig(it) }
+  }
+
+  suspend fun saveSalaryConfig(config: MonthlySalaryConfigEntity) =
+    salaryDao.upsertMonthConfig(config)
+
+  suspend fun addCustomSalaryItem(item: CustomSalaryItemEntity): Long =
+    salaryDao.insertCustomItem(item)
+
+  suspend fun deleteCustomSalaryItem(itemId: Long) = salaryDao.deleteCustomItem(itemId)
+
+  suspend fun addCalendarEvent(event: CalendarEventEntity): Long =
+    calendarEventDao.insertEvent(event)
+
+  suspend fun deleteCalendarEvent(eventId: Long) = calendarEventDao.deleteEvent(eventId)
+
+  suspend fun savePrayerSettings(settings: PrayerSettingsEntity) =
+    prayerDao.upsertSettings(settings)
+}

@@ -41,10 +41,13 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
+import com.example.feature.calendar.CalendarScreen
 import com.example.feature.home.HomeScreen
 import com.example.feature.intro.IntroScreen
-import com.example.feature.placeholder.IncompleteModuleScreen
+import com.example.feature.reports.ReportsScreen
+import com.example.feature.salary.SalaryScreen
 import com.example.feature.settings.SettingsScreen
+import com.example.feature.worklog.WorklogScreen
 import com.example.ui.LockedProPrompt
 import com.example.ui.SabttimeUiState
 import com.example.ui.SabttimeViewModel
@@ -171,32 +174,24 @@ private fun SabttimeMainScaffold(
             )
           }
           composable(SabttimeDestination.WORKLOG.route) {
-            IncompleteModuleScreen(
-              destination = SabttimeDestination.WORKLOG,
-              todayJalali = uiState.todayJalali,
-              onBackToHome = { navigateTo(SabttimeDestination.HOME) },
-            )
+            WorklogScreen()
           }
           composable(SabttimeDestination.SALARY.route) {
-            IncompleteModuleScreen(
-              destination = SabttimeDestination.SALARY,
-              todayJalali = uiState.todayJalali,
-              onBackToHome = { navigateTo(SabttimeDestination.HOME) },
+            SalaryScreen(
+              onLockedProFeature = { title, category ->
+                viewModel.showLockedProPrompt(title, category)
+              },
             )
           }
           composable(SabttimeDestination.CALENDAR.route) {
-            IncompleteModuleScreen(
-              destination = SabttimeDestination.CALENDAR,
-              todayJalali = uiState.todayJalali,
-              onBackToHome = { navigateTo(SabttimeDestination.HOME) },
+            CalendarScreen(
+              onLockedProFeature = { title, category ->
+                viewModel.showLockedProPrompt(title, category)
+              },
             )
           }
           composable(SabttimeDestination.REPORTS.route) {
-            IncompleteModuleScreen(
-              destination = SabttimeDestination.REPORTS,
-              todayJalali = uiState.todayJalali,
-              onBackToHome = { navigateTo(SabttimeDestination.HOME) },
-            )
+            ReportsScreen(onNavigate = navigateTo)
           }
           composable(SabttimeDestination.SETTINGS.route) {
             SettingsScreen(

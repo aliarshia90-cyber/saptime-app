@@ -1,17 +1,31 @@
 package com.example
 
+import com.example.core.attendance.AttendanceCalculator
 import com.example.core.calendar.JalaliCalendar
 import com.example.core.calendar.PersianDigits
 import com.example.core.designsystem.SabttimeFonts
 import com.example.core.designsystem.SabttimeThemes
+import com.example.core.payroll.PayrollCalculator
+import com.example.core.prayer.PrayerTimesCalculator
+import com.example.data.local.entity.AttendanceRecordEntity
+import com.example.data.local.entity.CustomSalaryItemEntity
+import com.example.data.local.entity.MonthlySalaryConfigEntity
+import com.example.data.local.entity.PrayerSettingsEntity
+import com.example.data.local.entity.WorkShiftEntity
+import java.math.BigDecimal
+import java.math.MathContext
+import java.math.RoundingMode
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class SabttimeUnitTest {
   @Test
-  fun jalaliConversion_matchesKnownDates() {
+  fun jalaliConversion_roundTripMatchesKnownDates() {
     assertEquals(Triple(1405, 1, 1), JalaliCalendar.gregorianToJalali(2026, 3, 21))
     assertEquals(Triple(1405, 9, 25), JalaliCalendar.gregorianToJalali(2026, 12, 16))
+    assertEquals(Triple(2026, 12, 16), JalaliCalendar.jalaliToGregorian(1405, 9, 25))
+    assertEquals(Triple(2026, 3, 21), JalaliCalendar.jalaliToGregorian(1405, 1, 1))
   }
 
   @Test
@@ -21,16 +35,139 @@ class SabttimeUnitTest {
 
   @Test
   fun themesAndFonts_matchFreeAndProQuotas() {
-    val freeThemes = SabttimeThemes.all.count { !it.isPro }
-    val proThemes = SabttimeThemes.all.count { it.isPro }
-    val distinctArrangements = SabttimeThemes.all.map { it.cardArrangement }.toSet().size
-    assertEquals(3, freeThemes)
-    assertEquals(6, proThemes)
-    assertEquals(9, distinctArrangements)
+    assertEquals(3, SabttimeThemes.all.count { !it.isPro })
+    assertEquals(6, SabttimeThemes.all.count { it.isPro })
+    assertEquals(9, SabttimeThemes.all.map { it.cardArrangement }.toSet().size)
+    assertEquals(3, SabttimeFonts.all.count { !it.isPro })
+    assertEquals(6, SabttimeFonts.all.count { it.isPro })
+  }
 
-    val freeFonts = SabttimeFonts.all.count { !it.isPro }
-    val proFonts = SabttimeFonts.all.count { it.isPro }
-    assertEquals(3, freeFonts)
-    assertEquals(6, proFonts)
+  @Test
+  fun attendanceCalculator_computesNetBreakLateEarlyOvertime() {
+    val shift =
+      WorkShiftEntity(
+        id = 1L,
+        name = "استاندارد",
+        startMinuteOfDay = 8 * 60, // 08:00
+        endMinuteOfDay = 16 * 60 + 20, // 16:20 (span 500m - 30m break = 470m scheduled)
+        breakAllowedMinutes = 30,
+        graceLateMinutes = 10,
+      )
+    val record =
+      AttendanceRecordEntity(
+        dateKey = "1405-09-25",
+        jalaliYear = 1405,
+        jalaliMonth = 9,
+        jalaliDay = 25,
+        shiftId = 1L,
+        checkInMinute = 8 * 60 + 25, // 08:25 -> 15m late after 10m grace
+        breakStartMinute = 12 * 60,
+        breakEndMinute = 12 * 60 + 30, // 30m break
+        checkOutMinute = 18 * 60 + 25, // 18:25 -> 10h span - 30m break = 570m worked
+      )
+    val metrics = AttendanceCalculator.calculateDailyMetrics(record, shift)
+    assertEquals(30, metrics.breakMinutes)
+    assertEquals(570, metrics.netWorkedMinutes)
+    assertEquals(15, metrics.lateMinutes)
+    assertEquals(0, metrics.earlyDepartureMinutes)
+    assertEquals(470, metrics.regularMinutes)
+    assertEquals(100, metrics.overtimeMinutes)
+  }
+
+  @Test
+  fun payrollCalculator_usesExactBigDecimalWithoutRoundingDrift() {
+    val shift =
+      WorkShiftEntity(
+        id = 1L,
+        name = "۸ ساعته",
+        startMinuteOfDay = 8 * 60,
+        endMinuteOfDay = 16 * 60,
+        breakAllowedMinutes = 0,
+        graceLateMinutes = 0,
+      )
+    // 10 hours worked: 8h regular + 2h overtime
+    val rec =
+      AttendanceRecordEntity(
+        dateKey = "1405-09-25",
+        jalaliYear = 1405,
+        jalaliMonth = 9,
+        jalaliDay = 25,
+        shiftId = 1L,
+        checkInMinute = 8 * 60,
+        checkOutMinute = 18 * 60,
+      )
+    val config =
+      MonthlySalaryConfigEntity(
+        monthKey = "1405-09",
+        jalaliYear = 1405,
+        jalaliMonth = 9,
+        baseSalaryRial = "110000000", // 110,000,000 / 220 = exactly 500,000 per hour
+        standardMonthlyHours = "220",
+        overtimeMultiplier = "1.4", // 700,000 per overtime hour
+        housingAllowance = "9000000",
+        foodAllowance = "14000000",
+        socialSecurityValue = "7", // 7% of 110,000,000 = 7,700,000
+        socialSecurityIsPercent = true,
+      )
+    val customBenefit =
+      CustomSalaryItemEntity(
+        monthKey = "1405-09",
+        title = "بهره‌وری",
+        isBenefit = true,
+        valueStr = "1000000",
+        isPercentage = false,
+      )
+    val breakdown =
+      PayrollCalculator.calculate(
+        config = config,
+        customItems = listOf(customBenefit),
+        monthAttendance = listOf(rec),
+        shiftsById = mapOf(1L to shift),
+        todayDateKey = "1405-09-25",
+        weekDateKeys = setOf("1405-09-25"),
+      )
+
+    assertEquals(0, breakdown.normalHourlyRate.compareTo(BigDecimal("500000")))
+    assertEquals(0, breakdown.overtimeHourlyRate.compareTo(BigDecimal("700000")))
+    // Daily income = 8 * 500,000 + 2 * 700,000 = 5,400,000
+    assertEquals(0, breakdown.todayDailyIncome.compareTo(BigDecimal("5400000")))
+    // Gross = 110,000,000 + 1,400,000 + 9,000,000 + 14,000,000 + 1,000,000 = 135,400,000
+    assertEquals(0, breakdown.grossPay.compareTo(BigDecimal("135400000")))
+    // Deductions = 7,700,000 -> Net = 127,700,000
+    assertEquals(0, breakdown.netPay.compareTo(BigDecimal("127700000")))
+
+    // Also verify non-terminating division preserves DECIMAL128 precision without early integer truncation
+    val nonExactConfig = config.copy(baseSalaryRial = "100000000") // 100M / 220 = 454545.454545...
+    val nonExact =
+      PayrollCalculator.calculate(
+        config = nonExactConfig,
+        customItems = emptyList(),
+        monthAttendance = listOf(rec),
+        shiftsById = mapOf(1L to shift),
+        todayDateKey = "1405-09-25",
+        weekDateKeys = setOf("1405-09-25"),
+      )
+    val expectedRate = BigDecimal("100000000").divide(BigDecimal("220"), MathContext.DECIMAL128)
+    assertEquals(
+      expectedRate.setScale(8, RoundingMode.HALF_UP),
+      nonExact.normalHourlyRate.setScale(8, RoundingMode.HALF_UP),
+    )
+  }
+
+  @Test
+  fun prayerTimesCalculator_ordersSunTimesChronologicallyAndAppliesOffset() {
+    val date = JalaliCalendar.fromJalali(1405, 9, 25)
+    val baseSettings = PrayerSettingsEntity(cityId = "tehran")
+    val baseTimes = PrayerTimesCalculator.calculate(date, baseSettings)
+
+    assertTrue(baseTimes.fajrMinutes < baseTimes.sunriseMinutes)
+    assertTrue(baseTimes.sunriseMinutes < baseTimes.dhuhrMinutes)
+    assertTrue(baseTimes.dhuhrMinutes < baseTimes.maghribMinutes)
+    assertTrue(baseTimes.maghribMinutes < baseTimes.ishaMinutes)
+
+    val offsetSettings = baseSettings.copy(fajrOffsetMin = 5, dhuhrOffsetMin = -3)
+    val offsetTimes = PrayerTimesCalculator.calculate(date, offsetSettings)
+    assertEquals(baseTimes.fajrMinutes + 5, offsetTimes.fajrMinutes)
+    assertEquals(baseTimes.dhuhrMinutes - 3, offsetTimes.dhuhrMinutes)
   }
 }

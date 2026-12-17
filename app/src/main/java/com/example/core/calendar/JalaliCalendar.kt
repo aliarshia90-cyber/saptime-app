@@ -19,7 +19,23 @@ object PersianDigits {
 
   fun formatInt(value: Int): String = convert(value.toString())
 
+  fun formatLong(value: Long): String = convert(value.toString())
+
   fun formatTwoDigits(value: Int): String = convert(value.toString().padStart(2, '0'))
+
+  fun formatMinutesAsHoursMinutes(totalMinutes: Int): String {
+    val safe = totalMinutes.coerceAtLeast(0)
+    val h = safe / 60
+    val m = safe % 60
+    return "${formatInt(h)}:${formatTwoDigits(m)}"
+  }
+
+  fun formatTimeOfDay(minuteOfDay: Int): String {
+    val safe = ((minuteOfDay % 1440) + 1440) % 1440
+    val h = safe / 60
+    val m = safe % 60
+    return "${formatTwoDigits(h)}:${formatTwoDigits(m)}"
+  }
 }
 
 data class JalaliDate(
@@ -28,23 +44,14 @@ data class JalaliDate(
   val day: Int,
   val calendarDayOfWeek: Int,
 ) {
+  val dateKey: String
+    get() = "${year}-${month.toString().padStart(2, '0')}-${day.toString().padStart(2, '0')}"
+
+  val monthKey: String
+    get() = "${year}-${month.toString().padStart(2, '0')}"
+
   val monthName: String
-    get() =
-      when (month) {
-        1 -> "فروردین"
-        2 -> "اردیبهشت"
-        3 -> "خرداد"
-        4 -> "تیر"
-        5 -> "مرداد"
-        6 -> "شهریور"
-        7 -> "مهر"
-        8 -> "آبان"
-        9 -> "آذر"
-        10 -> "دی"
-        11 -> "بهمن"
-        12 -> "اسفند"
-        else -> ""
-      }
+    get() = JalaliCalendar.monthName(month)
 
   val weekDayName: String
     get() =
@@ -77,6 +84,42 @@ data class JalaliDate(
 }
 
 object JalaliCalendar {
+  private val monthNames =
+    listOf(
+      "فروردین",
+      "اردیبهشت",
+      "خرداد",
+      "تیر",
+      "مرداد",
+      "شهریور",
+      "مهر",
+      "آبان",
+      "آذر",
+      "دی",
+      "بهمن",
+      "اسفند",
+    )
+
+  private val gregorianMonthNamesFa =
+    listOf(
+      "ژانویه",
+      "فوریه",
+      "مارس",
+      "آوریل",
+      "مه",
+      "ژوئن",
+      "ژوئیه",
+      "اوت",
+      "سپتامبر",
+      "اکتبر",
+      "نوامبر",
+      "دسامبر",
+    )
+
+  fun monthName(month: Int): String = monthNames.getOrElse(month - 1) { "" }
+
+  fun gregorianMonthNameFa(month: Int): String = gregorianMonthNamesFa.getOrElse(month - 1) { "" }
+
   fun today(calendar: Calendar = Calendar.getInstance()): JalaliDate {
     val gy = calendar.get(Calendar.YEAR)
     val gm = calendar.get(Calendar.MONTH) + 1
@@ -85,6 +128,79 @@ object JalaliCalendar {
     val (jy, jm, jd) = gregorianToJalali(gy, gm, gd)
     return JalaliDate(year = jy, month = jm, day = jd, calendarDayOfWeek = dow)
   }
+
+  fun fromJalali(jy: Int, jm: Int, jd: Int): JalaliDate {
+    val (gy, gm, gd) = jalaliToGregorian(jy, jm, jd)
+    val cal =
+      Calendar.getInstance().apply {
+        set(Calendar.YEAR, gy)
+        set(Calendar.MONTH, gm - 1)
+        set(Calendar.DAY_OF_MONTH, gd)
+      }
+    return JalaliDate(jy, jm, jd, cal.get(Calendar.DAY_OF_WEEK))
+  }
+
+  fun toDateKey(jy: Int, jm: Int, jd: Int): String =
+    "${jy}-${jm.toString().padStart(2, '0')}-${jd.toString().padStart(2, '0')}"
+
+  fun toMonthKey(jy: Int, jm: Int): String =
+    "${jy}-${jm.toString().padStart(2, '0')}"
+
+  fun parseDateKey(dateKey: String): Triple<Int, Int, Int>? {
+    val parts = dateKey.split("-")
+    if (parts.size != 3) return null
+    val y = parts[0].toIntOrNull() ?: return null
+    val m = parts[1].toIntOrNull() ?: return null
+    val d = parts[2].toIntOrNull() ?: return null
+    return Triple(y, m, d)
+  }
+
+  fun isLeapYear(jy: Int): Boolean {
+    val breaks =
+      intArrayOf(
+        -61, 9, 38, 199, 426, 686, 756, 818, 1111, 1181,
+        1210, 1635, 2060, 2097, 2192, 2262, 2324, 2394, 2456, 3178,
+      )
+    var jp = breaks[0]
+    var jump = 0
+    var leapJ = -14
+    for (i in 1 until breaks.size) {
+      val jm = breaks[i]
+      jump = jm - jp
+      if (jy < jm) break
+      leapJ += (jump / 33) * 8 + ((jump % 33) / 4)
+      jp = jm
+    }
+    var n = jy - jp
+    if (jump - n < 6) n = n - jump + ((jump + 4) / 33) * 33
+    var leap = (((n + 1) % 33) - 1) % 4
+    if (leap == -1) leap = 4
+    return leap == 0
+  }
+
+  fun monthLength(jy: Int, jm: Int): Int =
+    when {
+      jm in 1..6 -> 31
+      jm in 7..11 -> 30
+      jm == 12 -> if (isLeapYear(jy)) 30 else 29
+      else -> 30
+    }
+
+  fun prevMonth(jy: Int, jm: Int): Pair<Int, Int> = if (jm == 1) (jy - 1) to 12 else jy to (jm - 1)
+
+  fun nextMonth(jy: Int, jm: Int): Pair<Int, Int> = if (jm == 12) (jy + 1) to 1 else jy to (jm + 1)
+
+  fun dayOfWeekColumnIndex(calendarDayOfWeek: Int): Int =
+    when (calendarDayOfWeek) {
+      Calendar.SATURDAY -> 0
+      Calendar.SUNDAY -> 1
+      Calendar.MONDAY -> 2
+      Calendar.TUESDAY -> 3
+      Calendar.WEDNESDAY -> 4
+      Calendar.THURSDAY -> 5
+      Calendar.FRIDAY -> 6
+      else -> 0
+    }
 
   fun gregorianToJalali(gy: Int, gm: Int, gd: Int): Triple<Int, Int, Int> {
     val gdm = intArrayOf(0, 31, 59, 90, 120, 151, 181, 212, 243, 273, 304, 334)
@@ -115,5 +231,52 @@ object JalaliCalendar {
       jd = 1 + ((days - 186) % 30)
     }
     return Triple(jy, jm, jd)
+  }
+
+  fun jalaliToGregorian(jy: Int, jm: Int, jd: Int): Triple<Int, Int, Int> {
+    val jy1 = jy + 1595
+    var days =
+      -355668 +
+        (365 * jy1) +
+        ((jy1 / 33) * 8) +
+        (((jy1 % 33) + 3) / 4) +
+        jd +
+        (if (jm < 7) (jm - 1) * 31 else ((jm - 7) * 30) + 186)
+    var gy = 400 * (days / 146097)
+    days %= 146097
+    if (days > 36524) {
+      gy += 100 * (--days / 36524)
+      days %= 36524
+      if (days >= 365) days++
+    }
+    gy += 4 * (days / 1461)
+    days %= 1461
+    if (days > 365) {
+      gy += (days - 1) / 365
+      days = (days - 1) % 365
+    }
+    var gd = days + 1
+    val salA =
+      intArrayOf(
+        0,
+        31,
+        if ((gy % 4 == 0 && gy % 100 != 0) || (gy % 400 == 0)) 29 else 28,
+        31,
+        30,
+        31,
+        30,
+        31,
+        31,
+        30,
+        31,
+        30,
+        31,
+      )
+    var gm = 0
+    while (gm < 13 && gd > salA[gm]) {
+      gd -= salA[gm]
+      gm++
+    }
+    return Triple(gy, gm, gd)
   }
 }

@@ -125,6 +125,10 @@ class SabttimeViewModel(application: Application) : AndroidViewModel(application
     viewModelScope.launch { prefsRepository.setSelectedFontId(font.id) }
   }
 
+  fun showLockedProPrompt(title: String, category: String) {
+    _uiState.update { it.copy(lockedProPrompt = LockedProPrompt(itemTitle = title, itemCategory = category)) }
+  }
+
   fun dismissLockedProPrompt() {
     _uiState.update { it.copy(lockedProPrompt = null) }
   }

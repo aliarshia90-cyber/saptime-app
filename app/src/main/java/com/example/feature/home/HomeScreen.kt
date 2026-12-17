@@ -23,7 +23,6 @@ import androidx.compose.material.icons.automirrored.rounded.VolumeOff
 import androidx.compose.material.icons.automirrored.rounded.VolumeUp
 import androidx.compose.material.icons.rounded.CalendarToday
 import androidx.compose.material.icons.rounded.CheckCircle
-import androidx.compose.material.icons.rounded.Construction
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.Tune
@@ -441,39 +440,39 @@ private fun ModuleRoadmapCard(
   theme: SabttimeThemeSpec,
   onOpenDestination: (SabttimeDestination) -> Unit,
 ) {
-  val pendingModules =
+  val activeModules =
     listOf(
-      SabttimeDestination.WORKLOG to "ثبت ورود، خروج و اضافه‌کاری — تکمیل‌نشده",
-      SabttimeDestination.SALARY to "محاسبه حقوق و کسورات — تکمیل‌نشده",
-      SabttimeDestination.CALENDAR to "تقویم کامل ماهانه و رویدادها — تکمیل‌نشده",
-      SabttimeDestination.REPORTS to "گزارش‌گیری و خروجی ماهانه — تکمیل‌نشده",
+      SabttimeDestination.WORKLOG to "ثبت ورود/خروج، استراحت، شیفت، تأخیر و مرخصی",
+      SabttimeDestination.SALARY to "محاسبه دقیق BigDecimal، مزایا، کسورات و خروجی فیش",
+      SabttimeDestination.CALENDAR to "تقویم شمسی/میلادی، مناسبت‌ها، اوقات شرعی و آلارم",
+      SabttimeDestination.REPORTS to "خلاصه روزانه، هفتگی، ماهانه و آرشیو حقوق",
     )
 
-  AdaptiveThemeCard(theme = theme, headerStripTitle = "وضعیت سایر ماژول‌ها") {
+  AdaptiveThemeCard(theme = theme, headerStripTitle = "ماژول‌های فعال ثبتایم") {
     Row(
       verticalAlignment = Alignment.CenterVertically,
       horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
       Icon(
-        imageVector = Icons.Rounded.Construction,
+        imageVector = Icons.Rounded.CheckCircle,
         contentDescription = null,
-        tint = MaterialTheme.colorScheme.secondary,
+        tint = MaterialTheme.colorScheme.primary,
       )
       Text(
-        text = "ماژول‌های در انتظار تکمیل",
+        text = "دسترسی سریع به ماژول‌ها",
         style = MaterialTheme.typography.titleMedium,
         fontWeight = FontWeight.Bold,
       )
     }
 
     Text(
-      text = "مطابق برنامه، این بخش‌ها با جایگاه مشخص علامت‌گذاری شده‌اند و داده ساختگی ندارند:",
+      text = "تمامی اطلاعات به‌صورت آفلاین در پایگاه داده محلی دستگاه ذخیره می‌شوند:",
       style = MaterialTheme.typography.bodySmall,
       color = MaterialTheme.colorScheme.onSurfaceVariant,
     )
 
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-      pendingModules.forEach { (destination, statusText) ->
+      activeModules.forEach { (destination, statusText) ->
         Surface(
           onClick = { onOpenDestination(destination) },
           shape = RoundedCornerShape((theme.cornerRadiusDp * 0.6f).dp),
@@ -486,6 +485,7 @@ private fun ModuleRoadmapCard(
             horizontalArrangement = Arrangement.SpaceBetween,
           ) {
             Row(
+              modifier = Modifier.weight(1f),
               verticalAlignment = Alignment.CenterVertically,
               horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {
@@ -509,13 +509,13 @@ private fun ModuleRoadmapCard(
               }
             }
             Surface(
-              color = MaterialTheme.colorScheme.secondaryContainer,
+              color = MaterialTheme.colorScheme.primaryContainer,
               shape = RoundedCornerShape(50),
             ) {
               Text(
-                text = "ناقص",
+                text = "فعال",
                 style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSecondaryContainer,
+                color = MaterialTheme.colorScheme.onPrimaryContainer,
                 modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
               )
             }
