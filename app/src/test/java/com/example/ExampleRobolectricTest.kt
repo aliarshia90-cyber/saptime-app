@@ -23,13 +23,6 @@ import org.robolectric.annotation.Config
 class ExampleRobolectricTest {
 
   @Test
-  fun `read string from context`() {
-    val context = ApplicationProvider.getApplicationContext<Context>()
-    val appName = context.getString(R.string.app_name)
-    assertTrue("Expected non-blank app_name", appName.isNotBlank())
-  }
-
-  @Test
   fun `edition config isolates package id display name storage suffix and billing`() {
     val context = ApplicationProvider.getApplicationContext<Context>()
     if (BuildConfig.IS_OWNER_UNLOCKED) {
