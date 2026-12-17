@@ -11,15 +11,16 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.VolumeOff
 import androidx.compose.material.icons.automirrored.rounded.VolumeUp
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
@@ -45,6 +46,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.R
 import com.example.core.calendar.PersianDigits
+import com.example.core.designsystem.LocalSabttimeTheme
+import com.example.core.designsystem.ThemeChromeStyle
 import com.example.core.edition.AppEdition
 import com.example.core.edition.EditionConfig
 import com.example.ui.navigation.SabttimeDestination
@@ -53,124 +56,165 @@ import com.example.ui.navigation.SabttimeDestination
 fun SabttimeTopBar(
   currentDestination: SabttimeDestination,
   edition: AppEdition,
+  isProUnlocked: Boolean,
   isMusicMuted: Boolean,
   onToggleMusicMute: () -> Unit,
   modifier: Modifier = Modifier,
 ) {
-  Surface(
-    modifier = modifier.fillMaxWidth(),
-    color = MaterialTheme.colorScheme.surface,
-    tonalElevation = 2.dp,
-    shadowElevation = 1.dp,
-  ) {
-    Row(
-      modifier =
-        Modifier.fillMaxWidth()
-          .windowInsetsPadding(WindowInsets.statusBars)
-          .padding(horizontal = 14.dp, vertical = 10.dp),
-      verticalAlignment = Alignment.CenterVertically,
-      horizontalArrangement = Arrangement.SpaceBetween,
-    ) {
-      // App brand + current section
-      Row(
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
-      ) {
-        Image(
-          painter = painterResource(id = R.drawable.ic_sabttime_foreground),
-          contentDescription = "لوگوی ثبتایم",
-          contentScale = ContentScale.Crop,
-          modifier = Modifier.size(38.dp).clip(RoundedCornerShape(10.dp)),
-        )
-        Column {
-          Text(
-            text = "ثبتایم",
-            style = MaterialTheme.typography.titleMedium,
-            fontWeight = FontWeight.Bold,
-            color = MaterialTheme.colorScheme.onSurface,
-          )
-          Text(
-            text = currentDestination.labelFa,
-            style = MaterialTheme.typography.labelMedium,
-            color = MaterialTheme.colorScheme.primary,
-          )
-        }
-      }
+  val theme = LocalSabttimeTheme.current
+  val isFloating =
+    theme.chromeStyle == ThemeChromeStyle.FLOATING_CAPSULE ||
+      theme.chromeStyle == ThemeChromeStyle.GLASS_AURORA
+  val isBrutalist = theme.chromeStyle == ThemeChromeStyle.BLUEPRINT_TERMINAL
+  val isRoyal = theme.chromeStyle == ThemeChromeStyle.ROYAL_DOUBLE_FRAME
+  val isHeaderBand = theme.chromeStyle == ThemeChromeStyle.HEADER_BAND_SYSTEM
 
-      // Corner micro version + small creator name underneath + music mute toggle
-      Row(
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
-      ) {
-        Surface(
-          color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.7f),
-          shape = RoundedCornerShape(10.dp),
-          border =
-            BorderStroke(
-              0.8.dp,
-              MaterialTheme.colorScheme.outline.copy(alpha = 0.5f),
-            ),
+  val containerColor =
+    when {
+      isHeaderBand -> MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.85f)
+      isFloating -> MaterialTheme.colorScheme.surface.copy(alpha = 0.86f)
+      else -> MaterialTheme.colorScheme.surface
+    }
+
+  val shape =
+    when {
+      isFloating -> RoundedCornerShape(22.dp)
+      isBrutalist -> RoundedCornerShape(4.dp)
+      else -> RoundedCornerShape(0.dp)
+    }
+
+  val border =
+    when {
+      isBrutalist -> BorderStroke(1.8.dp, MaterialTheme.colorScheme.outline)
+      isRoyal -> BorderStroke(1.2.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.65f))
+      isFloating -> BorderStroke(0.9.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.35f))
+      else -> null
+    }
+
+  val editionShortLabel =
+    if (isProUnlocked) {
+      if (edition == AppEdition.OWNER_UNLOCKED) "سازنده" else "PRO"
+    } else {
+      edition.badgeLabel
+    }
+
+  Box(
+    modifier =
+      modifier
+        .fillMaxWidth()
+        .windowInsetsPadding(WindowInsets.statusBars)
+        .padding(horizontal = if (isFloating || isBrutalist) 10.dp else 0.dp, vertical = if (isFloating) 6.dp else 0.dp)
+  ) {
+    Surface(
+      modifier = Modifier.fillMaxWidth(),
+      color = containerColor,
+      shape = shape,
+      border = border,
+      tonalElevation = if (isBrutalist) 0.dp else 2.dp,
+      shadowElevation = if (isFloating) 6.dp else 1.dp,
+    ) {
+      Column {
+        Row(
+          modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 9.dp),
+          verticalAlignment = Alignment.CenterVertically,
+          horizontalArrangement = Arrangement.SpaceBetween,
         ) {
-          Column(
-            modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp),
-            horizontalAlignment = Alignment.End,
+          Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
           ) {
-            Text(
-              text =
-                "نسخه ${PersianDigits.convert(EditionConfig.versionName)} • ${edition.badgeLabel}",
-              style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
-              color = MaterialTheme.colorScheme.onSurfaceVariant,
-              maxLines = 1,
-              softWrap = false,
+            Image(
+              painter = painterResource(id = R.drawable.ic_sabttime_foreground),
+              contentDescription = "لوگوی ثبتایم",
+              contentScale = ContentScale.Crop,
+              modifier =
+                Modifier.size(36.dp)
+                  .clip(RoundedCornerShape(if (isBrutalist) 4.dp else 10.dp)),
             )
-            Text(
-              text = EditionConfig.CREATOR_NAME,
-              style =
-                MaterialTheme.typography.labelSmall.copy(
-                  fontSize = 10.sp,
-                  fontWeight = FontWeight.SemiBold,
+            Column {
+              Text(
+                text = "ثبتایم",
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.onSurface,
+              )
+              Text(
+                text = "${currentDestination.labelFa} • ${theme.nameFa}",
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.primary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+              )
+            }
+          }
+
+          Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+          ) {
+            // Corner micro version + small creator name جابروجدانی directly below
+            Surface(
+              color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.72f),
+              shape = RoundedCornerShape(if (isBrutalist) 4.dp else 10.dp),
+              border =
+                BorderStroke(
+                  0.8.dp,
+                  MaterialTheme.colorScheme.outline.copy(alpha = 0.5f),
                 ),
-              color = MaterialTheme.colorScheme.primary,
-              maxLines = 1,
-              softWrap = false,
-            )
+            ) {
+              Column(
+                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                horizontalAlignment = Alignment.End,
+              ) {
+                Text(
+                  text =
+                    "نسخه ${PersianDigits.convert(EditionConfig.versionName)} • $editionShortLabel",
+                  style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
+                  color = MaterialTheme.colorScheme.onSurfaceVariant,
+                  maxLines = 1,
+                  softWrap = false,
+                )
+                Text(
+                  text = EditionConfig.CREATOR_NAME,
+                  style =
+                    MaterialTheme.typography.labelSmall.copy(
+                      fontSize = 10.sp,
+                      fontWeight = FontWeight.SemiBold,
+                    ),
+                  color = MaterialTheme.colorScheme.primary,
+                  maxLines = 1,
+                  softWrap = false,
+                )
+              }
+            }
+
+            IconButton(
+              onClick = onToggleMusicMute,
+              modifier = Modifier.testTag("top_music_toggle_button"),
+              colors =
+                IconButtonDefaults.iconButtonColors(
+                  containerColor =
+                    if (isMusicMuted) MaterialTheme.colorScheme.surfaceVariant
+                    else MaterialTheme.colorScheme.primaryContainer,
+                  contentColor =
+                    if (isMusicMuted) MaterialTheme.colorScheme.onSurfaceVariant
+                    else MaterialTheme.colorScheme.onPrimaryContainer,
+                ),
+            ) {
+              Icon(
+                imageVector =
+                  if (isMusicMuted) Icons.AutoMirrored.Rounded.VolumeOff
+                  else Icons.AutoMirrored.Rounded.VolumeUp,
+                contentDescription =
+                  if (isMusicMuted) stringResource(R.string.music_unmute)
+                  else stringResource(R.string.music_mute),
+                modifier = Modifier.size(20.dp),
+              )
+            }
           }
         }
-
-        IconButton(
-          onClick = onToggleMusicMute,
-          modifier = Modifier.testTag("top_music_toggle_button"),
-          colors =
-            IconButtonDefaults.iconButtonColors(
-              containerColor =
-                if (isMusicMuted) {
-                  MaterialTheme.colorScheme.surfaceVariant
-                } else {
-                  MaterialTheme.colorScheme.primaryContainer
-                },
-              contentColor =
-                if (isMusicMuted) {
-                  MaterialTheme.colorScheme.onSurfaceVariant
-                } else {
-                  MaterialTheme.colorScheme.onPrimaryContainer
-                },
-            ),
-        ) {
-          Icon(
-            imageVector =
-              if (isMusicMuted) {
-                Icons.AutoMirrored.Rounded.VolumeOff
-              } else {
-                Icons.AutoMirrored.Rounded.VolumeUp
-              },
-            contentDescription =
-              if (isMusicMuted) {
-                stringResource(R.string.music_unmute)
-              } else {
-                stringResource(R.string.music_mute)
-              },
-            modifier = Modifier.size(20.dp),
-          )
+        if (theme.chromeStyle == ThemeChromeStyle.PAPER_LEDGER) {
+          HorizontalDivider(thickness = 1.2.dp, color = MaterialTheme.colorScheme.outline)
         }
       }
     }
@@ -183,47 +227,89 @@ fun SabttimeBottomBar(
   onNavigate: (SabttimeDestination) -> Unit,
   modifier: Modifier = Modifier,
 ) {
-  NavigationBar(
-    modifier = modifier,
-    containerColor = MaterialTheme.colorScheme.surface,
-    tonalElevation = 4.dp,
-    windowInsets = WindowInsets.navigationBars,
-  ) {
-    SabttimeDestination.entries.forEach { destination ->
-      val selected = currentDestination == destination
-      NavigationBarItem(
-        selected = selected,
-        onClick = { onNavigate(destination) },
-        modifier = Modifier.testTag("nav_${destination.route}"),
-        icon = {
-          Box(contentAlignment = Alignment.TopEnd) {
-            Icon(
-              imageVector = if (selected) destination.selectedIcon else destination.unselectedIcon,
-              contentDescription = destination.labelFa,
-              modifier = Modifier.size(21.dp),
-            )
-          }
-        },
-        label = {
-          Text(
-            text = destination.labelFa,
-            style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
-            maxLines = 1,
-            softWrap = false,
-            overflow = TextOverflow.Ellipsis,
-          )
-        },
-        alwaysShowLabel = true,
-        colors =
-          NavigationBarItemDefaults.colors(
-            selectedIconColor = MaterialTheme.colorScheme.onPrimaryContainer,
-            selectedTextColor = MaterialTheme.colorScheme.primary,
-            indicatorColor = MaterialTheme.colorScheme.primaryContainer,
-            unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
-            unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant,
-          ),
-      )
+  val theme = LocalSabttimeTheme.current
+  val isFloating =
+    theme.chromeStyle == ThemeChromeStyle.FLOATING_CAPSULE ||
+      theme.chromeStyle == ThemeChromeStyle.GLASS_AURORA
+  val isBrutalist = theme.chromeStyle == ThemeChromeStyle.BLUEPRINT_TERMINAL
+
+  if (isFloating) {
+    Box(
+      modifier =
+        modifier
+          .fillMaxWidth()
+          .navigationBarsPadding()
+          .padding(horizontal = 12.dp, vertical = 8.dp)
+    ) {
+      Surface(
+        shape = RoundedCornerShape(26.dp),
+        color = MaterialTheme.colorScheme.surface.copy(alpha = 0.92f),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.35f)),
+        shadowElevation = 8.dp,
+      ) {
+        NavigationBar(
+          containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0f),
+          tonalElevation = 0.dp,
+          windowInsets = WindowInsets(0, 0, 0, 0),
+        ) {
+          SabttimeNavItems(currentDestination, onNavigate)
+        }
+      }
     }
+  } else {
+    Surface(
+      modifier = modifier,
+      border =
+        if (isBrutalist) BorderStroke(1.8.dp, MaterialTheme.colorScheme.outline) else null,
+    ) {
+      NavigationBar(
+        containerColor = MaterialTheme.colorScheme.surface,
+        tonalElevation = if (isBrutalist) 0.dp else 4.dp,
+        windowInsets = WindowInsets.navigationBars,
+      ) {
+        SabttimeNavItems(currentDestination, onNavigate)
+      }
+    }
+  }
+}
+
+@Composable
+private fun androidx.compose.foundation.layout.RowScope.SabttimeNavItems(
+  currentDestination: SabttimeDestination,
+  onNavigate: (SabttimeDestination) -> Unit,
+) {
+  SabttimeDestination.entries.forEach { destination ->
+    val selected = currentDestination == destination
+    NavigationBarItem(
+      selected = selected,
+      onClick = { onNavigate(destination) },
+      modifier = Modifier.testTag("nav_${destination.route}"),
+      icon = {
+        Icon(
+          imageVector = if (selected) destination.selectedIcon else destination.unselectedIcon,
+          contentDescription = destination.labelFa,
+          modifier = Modifier.size(21.dp),
+        )
+      },
+      label = {
+        Text(
+          text = destination.labelFa,
+          style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
+          maxLines = 1,
+          softWrap = false,
+          overflow = TextOverflow.Ellipsis,
+        )
+      },
+      alwaysShowLabel = true,
+      colors =
+        NavigationBarItemDefaults.colors(
+          selectedIconColor = MaterialTheme.colorScheme.onPrimaryContainer,
+          selectedTextColor = MaterialTheme.colorScheme.primary,
+          indicatorColor = MaterialTheme.colorScheme.primaryContainer,
+          unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
+          unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant,
+        ),
+    )
   }
 }
 

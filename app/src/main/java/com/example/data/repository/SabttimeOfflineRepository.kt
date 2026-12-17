@@ -22,6 +22,7 @@ class SabttimeOfflineRepository(private val db: SabttimeDatabase) {
   val allAttendance: Flow<List<AttendanceRecordEntity>> = attendanceDao.observeAllRecords()
   val allLeaves: Flow<List<LeaveRecordEntity>> = leaveDao.observeAllLeaves()
   val allSalaryConfigs: Flow<List<MonthlySalaryConfigEntity>> = salaryDao.observeAllMonthConfigs()
+  val allCustomSalaryItems: Flow<List<CustomSalaryItemEntity>> = salaryDao.observeAllCustomItems()
   val allCalendarEvents: Flow<List<CalendarEventEntity>> = calendarEventDao.observeAllEvents()
   val prayerSettings: Flow<PrayerSettingsEntity?> = prayerDao.observeSettings()
 

@@ -34,8 +34,8 @@ import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.Storefront
 import androidx.compose.material.icons.rounded.Verified
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
+import androidx.compose.material.icons.rounded.WorkspacePremium
+import androidx.compose.material3.Button
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -61,6 +61,8 @@ import com.example.core.designsystem.SabttimeThemeSpec
 import com.example.core.designsystem.SabttimeThemes
 import com.example.core.edition.EditionConfig
 import com.example.ui.SabttimeUiState
+import com.example.ui.components.SabttimeThemedBackdrop
+import com.example.ui.components.SabttimeThemedCard
 
 @Composable
 fun SettingsScreen(
@@ -68,6 +70,9 @@ fun SettingsScreen(
   onToggleMusicMute: () -> Unit,
   onSelectTheme: (SabttimeThemeSpec) -> Unit,
   onSelectFont: (SabttimeFontSpec) -> Unit,
+  onSavePatternNodes: (List<Int>) -> Unit,
+  onClearPatternLock: () -> Unit,
+  onOpenProUpgrade: () -> Unit,
   onShowMessage: (String) -> Unit,
   modifier: Modifier = Modifier,
 ) {
@@ -81,12 +86,9 @@ fun SettingsScreen(
   val freeFonts = SabttimeFonts.all.filter { !it.isPro }
   val proFonts = SabttimeFonts.all.filter { it.isPro }
 
-  Box(
-    modifier = modifier.fillMaxSize().background(MaterialTheme.colorScheme.background),
-    contentAlignment = Alignment.TopCenter,
-  ) {
+  SabttimeThemedBackdrop(theme = activeTheme, modifier = modifier.fillMaxSize()) {
     LazyColumn(
-      modifier = Modifier.fillMaxSize().widthIn(max = 720.dp),
+      modifier = Modifier.fillMaxSize().widthIn(max = 720.dp).align(Alignment.TopCenter),
       contentPadding = PaddingValues(horizontal = 16.dp, vertical = 16.dp),
       verticalArrangement = Arrangement.spacedBy(18.dp),
     ) {
@@ -234,22 +236,65 @@ fun SettingsScreen(
           InfoKeyValueRow(label = "عنوان نسخه", value = uiState.edition.persianTitle)
           InfoKeyValueRow(
             label = "وضعیت قابلیت‌های PRO",
-            value = if (uiState.isProUnlocked) "باز (نسخه سازنده)" else "قفل (نسخه مایکت)",
+            value =
+              when {
+                uiState.isProUnlocked && uiState.edition.id == "ownerUnlocked" -> "باز (نسخه سازنده)"
+                uiState.isProUnlocked -> "باز (پرداخت مایکت تاییدشده)"
+                else -> "قفل (نسخه مایکت)"
+              },
           )
           InfoKeyValueRow(
             label = "کلید عمومی مایکت",
             value =
               if (myket.isPublicKeySet) "تنظیم‌شده"
-              else "تنظیم‌نشده (در انتظار ساخت در پنل مایکت)",
+              else "تنظیم‌نشده (در انتظار ثبت در پنل مایکت)",
           )
           InfoKeyValueRow(label = "شناسه محصول (SKU)", value = myket.proSku)
           InfoKeyValueRow(
             label = "درگاه پرداخت مایکت",
             value =
-              if (myket.isReadyForStorePurchase) "آماده"
-              else "ناقص — پس از ثبت کلید در gradle.properties متصل می‌شود",
+              if (myket.isReadyForStorePurchase) "متصل و آماده تایید"
+              else "نیازمند وارد کردن کلید عمومی در gradle.properties",
           )
+          Spacer(modifier = Modifier.height(6.dp))
+          Button(
+            onClick = onOpenProUpgrade,
+            modifier = Modifier.fillMaxWidth().height(48.dp).testTag("settings_open_pro_upgrade"),
+          ) {
+            Icon(Icons.Rounded.WorkspacePremium, contentDescription = null)
+            Spacer(modifier = Modifier.width(6.dp))
+            Text(if (uiState.isProUnlocked) "مشاهده امکانات نسخه PRO" else "صفحه ارتقا و پرداخت مایکت")
+          }
         }
+      }
+
+      // 4B. Pattern Lock (Free)
+      item {
+        SecurityPatternLockCard(
+          uiState = uiState,
+          theme = activeTheme,
+          onSavePatternNodes = onSavePatternNodes,
+          onClearPatternLock = onClearPatternLock,
+          onShowMessage = onShowMessage,
+        )
+      }
+
+      // 4C. Multi-version Backups (PRO)
+      item {
+        MultiVersionBackupCard(
+          uiState = uiState,
+          theme = activeTheme,
+          onOpenProUpgrade = onOpenProUpgrade,
+          onShowMessage = onShowMessage,
+        )
+      }
+
+      // 4D. Myket Rating
+      item {
+        MyketRatingCard(
+          theme = activeTheme,
+          onShowMessage = onShowMessage,
+        )
       }
 
       // 5. Contact Us (ارتباط با ما)
@@ -376,34 +421,24 @@ private fun SettingsSectionCard(
   theme: SabttimeThemeSpec,
   content: @Composable () -> Unit,
 ) {
-  Card(
-    modifier = Modifier.fillMaxWidth(),
-    shape = RoundedCornerShape(theme.cornerRadiusDp.dp),
-    border = BorderStroke(0.9.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.45f)),
-    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-  ) {
-    Column(
-      modifier = Modifier.fillMaxWidth().padding(16.dp),
-      verticalArrangement = Arrangement.spacedBy(10.dp),
+  SabttimeThemedCard(theme = theme, headerBandTitle = title) {
+    Row(
+      verticalAlignment = Alignment.CenterVertically,
+      horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-      Row(
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-      ) {
-        Icon(
-          imageVector = icon,
-          contentDescription = null,
-          tint = MaterialTheme.colorScheme.primary,
-          modifier = Modifier.size(20.dp),
-        )
-        Text(
-          text = title,
-          style = MaterialTheme.typography.titleMedium,
-          fontWeight = FontWeight.Bold,
-        )
-      }
-      content()
+      Icon(
+        imageVector = icon,
+        contentDescription = null,
+        tint = MaterialTheme.colorScheme.primary,
+        modifier = Modifier.size(20.dp),
+      )
+      Text(
+        text = title,
+        style = MaterialTheme.typography.titleMedium,
+        fontWeight = FontWeight.Bold,
+      )
     }
+    content()
   }
 }
 

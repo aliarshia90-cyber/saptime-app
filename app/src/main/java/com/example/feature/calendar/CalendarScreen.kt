@@ -93,6 +93,7 @@ import kotlin.math.roundToInt
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun CalendarScreen(
+  isProUnlocked: Boolean,
   onLockedProFeature: (title: String, category: String) -> Unit,
   modifier: Modifier = Modifier,
   viewModel: CalendarPrayerViewModel = viewModel(),
@@ -605,7 +606,7 @@ fun CalendarScreen(
                   // Custom Audio from Device Storage (PRO)
                   Button(
                     onClick = {
-                      if (!EditionConfig.isProUnlocked) {
+                      if (!isProUnlocked) {
                         onLockedProFeature("انتخاب آهنگ بیدارباش از حافظه دستگاه", "قابلیت PRO اوقات شرعی")
                       } else {
                         audioDocumentLauncher.launch(arrayOf("audio/*"))
@@ -614,7 +615,7 @@ fun CalendarScreen(
                     modifier = Modifier.fillMaxWidth().height(48.dp).testTag("pick_custom_wakeup_audio"),
                   ) {
                     Icon(
-                      imageVector = if (EditionConfig.isProUnlocked) Icons.Rounded.AudioFile else Icons.Rounded.Lock,
+                      imageVector = if (isProUnlocked) Icons.Rounded.AudioFile else Icons.Rounded.Lock,
                       contentDescription = null,
                       modifier = Modifier.size(16.dp),
                     )

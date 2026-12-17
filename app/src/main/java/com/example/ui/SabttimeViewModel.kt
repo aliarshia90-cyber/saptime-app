@@ -4,6 +4,8 @@ import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.core.audio.AmbientMusicController
+import com.example.core.billing.MyketBillingManager
+import com.example.core.billing.MyketPurchaseResult
 import com.example.core.calendar.JalaliCalendar
 import com.example.core.calendar.JalaliDate
 import com.example.core.designsystem.SabttimeFontSpec
@@ -13,6 +15,7 @@ import com.example.core.designsystem.SabttimeThemes
 import com.example.core.edition.AppEdition
 import com.example.core.edition.EditionConfig
 import com.example.core.edition.MyketBillingConfig
+import com.example.core.preferences.DashboardCardId
 import com.example.core.preferences.UserPreferencesRepository
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -35,9 +38,17 @@ data class SabttimeUiState(
   val todayJalali: JalaliDate = JalaliCalendar.today(),
   val edition: AppEdition = EditionConfig.currentEdition,
   val isProUnlocked: Boolean = EditionConfig.isProUnlocked,
+  val isMyketProVerified: Boolean = false,
   val myketBillingConfig: MyketBillingConfig = EditionConfig.myketBillingConfig,
+  val dashboardOrder: List<DashboardCardId> = DashboardCardId.defaultOrder,
+  val hiddenDashboardCards: Set<DashboardCardId> = emptySet(),
+  val patternLockHash: String = "",
+  val isPatternUnlocked: Boolean = false,
   val lockedProPrompt: LockedProPrompt? = null,
-)
+) {
+  val isPatternLockEnabled: Boolean
+    get() = patternLockHash.isNotBlank()
+}
 
 class SabttimeViewModel(application: Application) : AndroidViewModel(application) {
   private val prefsRepository = UserPreferencesRepository(application)
@@ -47,22 +58,25 @@ class SabttimeViewModel(application: Application) : AndroidViewModel(application
   val uiState: StateFlow<SabttimeUiState> = _uiState.asStateFlow()
 
   private var didSyncInitialAudio = false
+  private var didAttemptInitialMyketSync = false
 
   init {
     viewModelScope.launch {
       prefsRepository.userPreferencesFlow.collect { prefs ->
+        EditionConfig.runtimeMyketUnlocked = prefs.isMyketProVerified
+        val effectivePro = EditionConfig.isOwnerUnlocked || prefs.isMyketProVerified
+
         val resolvedTheme = SabttimeThemes.findById(prefs.selectedThemeId)
         val resolvedFont = SabttimeFonts.findById(prefs.selectedFontId)
 
-        // Guard against persisted PRO theme/font if running locked myketStore build
         val safeTheme =
-          if (resolvedTheme.isPro && !EditionConfig.isProUnlocked) {
+          if (resolvedTheme.isPro && !effectivePro) {
             SabttimeThemes.all.first { !it.isPro }
           } else {
             resolvedTheme
           }
         val safeFont =
-          if (resolvedFont.isPro && !EditionConfig.isProUnlocked) {
+          if (resolvedFont.isPro && !effectivePro) {
             SabttimeFonts.all.first { !it.isPro }
           } else {
             resolvedFont
@@ -73,13 +87,39 @@ class SabttimeViewModel(application: Application) : AndroidViewModel(application
           musicController.initializeAndSync(prefs.isMusicMuted)
         }
 
-        _uiState.update {
-          it.copy(
+        if (
+          !didAttemptInitialMyketSync &&
+            !effectivePro &&
+            EditionConfig.myketBillingConfig.isReadyForStorePurchase
+        ) {
+          didAttemptInitialMyketSync = true
+          launch {
+            if (
+              MyketBillingManager.isMyketInstalled(application) &&
+                MyketBillingManager.isInternetConnected(application)
+            ) {
+              val res = MyketBillingManager.restorePurchases(application)
+              if (res is MyketPurchaseResult.Verified) {
+                EditionConfig.runtimeMyketUnlocked = true
+                prefsRepository.setMyketProVerified(true)
+              }
+            }
+          }
+        }
+
+        _uiState.update { state ->
+          state.copy(
             isLoaded = true,
             activeTheme = safeTheme,
             activeFont = safeFont,
             isMusicMuted = prefs.isMusicMuted,
             todayJalali = JalaliCalendar.today(),
+            isProUnlocked = effectivePro,
+            isMyketProVerified = prefs.isMyketProVerified,
+            dashboardOrder = prefs.dashboardOrder,
+            hiddenDashboardCards = prefs.hiddenDashboardCards,
+            patternLockHash = prefs.patternLockHash,
+            isPatternUnlocked = if (prefs.patternLockHash.isBlank()) true else state.isPatternUnlocked,
           )
         }
       }
@@ -104,7 +144,7 @@ class SabttimeViewModel(application: Application) : AndroidViewModel(application
   }
 
   fun selectTheme(theme: SabttimeThemeSpec) {
-    if (theme.isPro && !EditionConfig.isProUnlocked) {
+    if (theme.isPro && !_uiState.value.isProUnlocked) {
       _uiState.update {
         it.copy(lockedProPrompt = LockedProPrompt(itemTitle = theme.nameFa, itemCategory = "تم حرفه‌ای"))
       }
@@ -115,7 +155,7 @@ class SabttimeViewModel(application: Application) : AndroidViewModel(application
   }
 
   fun selectFont(font: SabttimeFontSpec) {
-    if (font.isPro && !EditionConfig.isProUnlocked) {
+    if (font.isPro && !_uiState.value.isProUnlocked) {
       _uiState.update {
         it.copy(lockedProPrompt = LockedProPrompt(itemTitle = font.nameFa, itemCategory = "فونت حرفه‌ای"))
       }
@@ -123,6 +163,34 @@ class SabttimeViewModel(application: Application) : AndroidViewModel(application
     }
     _uiState.update { it.copy(activeFont = font) }
     viewModelScope.launch { prefsRepository.setSelectedFontId(font.id) }
+  }
+
+  fun saveDashboardLayout(
+    order: List<DashboardCardId>,
+    hidden: Set<DashboardCardId>,
+  ) {
+    _uiState.update { it.copy(dashboardOrder = order, hiddenDashboardCards = hidden) }
+    viewModelScope.launch { prefsRepository.setDashboardLayout(order, hidden) }
+  }
+
+  fun setPatternLockNodes(nodes: List<Int>) {
+    _uiState.update { it.copy(isPatternUnlocked = true) }
+    viewModelScope.launch { prefsRepository.setPatternLockNodes(nodes) }
+  }
+
+  fun clearPatternLock() {
+    _uiState.update { it.copy(isPatternUnlocked = true) }
+    viewModelScope.launch { prefsRepository.setPatternLockNodes(emptyList()) }
+  }
+
+  fun markPatternUnlocked() {
+    _uiState.update { it.copy(isPatternUnlocked = true) }
+  }
+
+  fun onMyketPurchaseVerified() {
+    EditionConfig.runtimeMyketUnlocked = true
+    _uiState.update { it.copy(isProUnlocked = true, isMyketProVerified = true) }
+    viewModelScope.launch { prefsRepository.setMyketProVerified(true) }
   }
 
   fun showLockedProPrompt(title: String, category: String) {

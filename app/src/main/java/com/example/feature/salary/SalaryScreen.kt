@@ -74,6 +74,7 @@ import com.example.data.local.entity.MonthlySalaryConfigEntity
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun SalaryScreen(
+  isProUnlocked: Boolean,
   onLockedProFeature: (title: String, category: String) -> Unit,
   modifier: Modifier = Modifier,
   viewModel: SalaryViewModel = viewModel(),
@@ -267,7 +268,7 @@ fun SalaryScreen(
                       verticalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
                       PayslipExportFormat.entries.forEach { format ->
-                        val isLocked = format.isPro && !EditionConfig.isProUnlocked
+                        val isLocked = format.isPro && !isProUnlocked
                         Button(
                           onClick = {
                             viewModel.exportPayslip(format) { title ->

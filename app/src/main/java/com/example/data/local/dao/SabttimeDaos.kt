@@ -29,6 +29,9 @@ interface WorkShiftDao {
 
   @Query("DELETE FROM work_shifts WHERE id = :shiftId")
   suspend fun deleteShift(shiftId: Long)
+
+  @Query("DELETE FROM work_shifts")
+  suspend fun clearAll()
 }
 
 @Dao
@@ -47,6 +50,9 @@ interface AttendanceDao {
 
   @Query("DELETE FROM attendance_records WHERE dateKey = :dateKey")
   suspend fun deleteByDateKey(dateKey: String)
+
+  @Query("DELETE FROM attendance_records")
+  suspend fun clearAll()
 }
 
 @Dao
@@ -62,6 +68,9 @@ interface LeaveDao {
 
   @Query("DELETE FROM leave_records WHERE id = :leaveId")
   suspend fun deleteLeave(leaveId: Long)
+
+  @Query("DELETE FROM leave_records")
+  suspend fun clearAll()
 }
 
 @Dao
@@ -81,11 +90,20 @@ interface SalaryDao {
   @Query("SELECT * FROM custom_salary_items WHERE monthKey = :monthKey ORDER BY isBenefit DESC, id ASC")
   fun observeCustomItems(monthKey: String): Flow<List<CustomSalaryItemEntity>>
 
+  @Query("SELECT * FROM custom_salary_items ORDER BY monthKey DESC, id ASC")
+  fun observeAllCustomItems(): Flow<List<CustomSalaryItemEntity>>
+
   @Insert(onConflict = OnConflictStrategy.REPLACE)
   suspend fun insertCustomItem(item: CustomSalaryItemEntity): Long
 
   @Query("DELETE FROM custom_salary_items WHERE id = :itemId")
   suspend fun deleteCustomItem(itemId: Long)
+
+  @Query("DELETE FROM monthly_salary_configs")
+  suspend fun clearConfigs()
+
+  @Query("DELETE FROM custom_salary_items")
+  suspend fun clearCustomItems()
 }
 
 @Dao
@@ -101,6 +119,9 @@ interface CalendarEventDao {
 
   @Query("DELETE FROM calendar_events WHERE id = :eventId")
   suspend fun deleteEvent(eventId: Long)
+
+  @Query("DELETE FROM calendar_events")
+  suspend fun clearAll()
 }
 
 @Dao
@@ -113,4 +134,7 @@ interface PrayerSettingsDao {
 
   @Insert(onConflict = OnConflictStrategy.REPLACE)
   suspend fun upsertSettings(settings: PrayerSettingsEntity)
+
+  @Query("DELETE FROM prayer_settings")
+  suspend fun clearAll()
 }

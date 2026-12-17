@@ -1,12 +1,17 @@
 package com.example
 
 import com.example.core.attendance.AttendanceCalculator
+import com.example.core.billing.MyketBillingError
+import com.example.core.billing.MyketBillingManager
+import com.example.core.billing.MyketPurchaseResult
 import com.example.core.calendar.JalaliCalendar
 import com.example.core.calendar.PersianDigits
 import com.example.core.designsystem.SabttimeFonts
 import com.example.core.designsystem.SabttimeThemes
 import com.example.core.payroll.PayrollCalculator
 import com.example.core.prayer.PrayerTimesCalculator
+import com.example.core.preferences.DashboardCardId
+import com.example.core.preferences.UserPreferencesRepository
 import com.example.data.local.entity.AttendanceRecordEntity
 import com.example.data.local.entity.CustomSalaryItemEntity
 import com.example.data.local.entity.MonthlySalaryConfigEntity
@@ -16,6 +21,7 @@ import java.math.BigDecimal
 import java.math.MathContext
 import java.math.RoundingMode
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -169,5 +175,38 @@ class SabttimeUnitTest {
     val offsetTimes = PrayerTimesCalculator.calculate(date, offsetSettings)
     assertEquals(baseTimes.fajrMinutes + 5, offsetTimes.fajrMinutes)
     assertEquals(baseTimes.dhuhrMinutes - 3, offsetTimes.dhuhrMinutes)
+  }
+
+  @Test
+  fun dashboardCardOrder_preservesCustomOrderAndAppendsMissing() {
+    val parsed = DashboardCardId.parseOrder("registered_leaves,today_income,invalid_id")
+    assertEquals(DashboardCardId.REGISTERED_LEAVES, parsed[0])
+    assertEquals(DashboardCardId.TODAY_INCOME, parsed[1])
+    assertEquals(DashboardCardId.entries.size, parsed.size)
+  }
+
+  @Test
+  fun patternLockVerification_enforcesMinLengthAndHashMatch() {
+    val nodes = listOf(0, 1, 4, 7, 8)
+    val hash = UserPreferencesRepository.sha256(nodes.joinToString("-"))
+    assertTrue(UserPreferencesRepository.verifyPattern(nodes, hash))
+    assertFalse(UserPreferencesRepository.verifyPattern(listOf(0, 1, 4), hash))
+    assertFalse(UserPreferencesRepository.verifyPattern(listOf(0, 1, 4, 7, 6), hash))
+    assertFalse(UserPreferencesRepository.verifyPattern(nodes, ""))
+  }
+
+  @Test
+  fun allNineThemes_haveDistinctLayoutsChromeBackgroundsAndCards() {
+    assertEquals(9, SabttimeThemes.all.map { it.cardArrangement }.toSet().size)
+    assertEquals(9, SabttimeThemes.all.map { it.chromeStyle }.toSet().size)
+    assertEquals(9, SabttimeThemes.all.map { it.backgroundStyle }.toSet().size)
+    assertEquals(9, SabttimeThemes.all.map { it.cardVisualStyle }.toSet().size)
+  }
+
+  @Test
+  fun myketVerifyPurchasePayload_rejectsMissingPublicKeyOrSignature() {
+    val res = MyketBillingManager.verifyPurchasePayload("{}", "", "", "sabttime_pro_lifetime")
+    assertTrue(res is MyketPurchaseResult.Error)
+    assertEquals(MyketBillingError.SIGNATURE_INVALID, (res as MyketPurchaseResult.Error).code)
   }
 }

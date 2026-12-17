@@ -22,7 +22,20 @@ fun SabttimeTheme(
   content: @Composable () -> Unit,
 ) {
   val typography =
-    remember(fontSpec.id) { SabttimeFonts.createTypography(fontSpec.fontFamily) }
+    remember(fontSpec.id, themeSpec.headingScale) {
+      val base = SabttimeFonts.createTypography(fontSpec.fontFamily)
+      val s = themeSpec.headingScale
+      if (s == 1.0f) {
+        base
+      } else {
+        base.copy(
+          displayLarge = base.displayLarge.copy(fontSize = base.displayLarge.fontSize * s),
+          headlineMedium = base.headlineMedium.copy(fontSize = base.headlineMedium.fontSize * s),
+          titleLarge = base.titleLarge.copy(fontSize = base.titleLarge.fontSize * s),
+          titleMedium = base.titleMedium.copy(fontSize = base.titleMedium.fontSize * s),
+        )
+      }
+    }
   val shapes =
     remember(themeSpec.cornerRadiusDp) {
       val base = themeSpec.cornerRadiusDp
