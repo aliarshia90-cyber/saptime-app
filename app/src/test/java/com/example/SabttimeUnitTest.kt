@@ -45,7 +45,7 @@ class SabttimeUnitTest {
     assertEquals(6, SabttimeThemes.all.count { it.isPro })
     assertEquals(9, SabttimeThemes.all.map { it.cardArrangement }.toSet().size)
     assertEquals(3, SabttimeFonts.all.count { !it.isPro })
-    assertEquals(6, SabttimeFonts.all.count { it.isPro })
+    assertEquals(5, SabttimeFonts.all.count { it.isPro })
   }
 
   @Test
@@ -178,10 +178,63 @@ class SabttimeUnitTest {
   }
 
   @Test
+  fun payrollCalculator_supportsMaritalAllowanceAndCustomOvertimeRate() {
+    val shift =
+      WorkShiftEntity(
+        id = 1L,
+        name = "۸ ساعته",
+        startMinuteOfDay = 8 * 60,
+        endMinuteOfDay = 16 * 60,
+        breakAllowedMinutes = 0,
+        graceLateMinutes = 0,
+      )
+    val rec =
+      AttendanceRecordEntity(
+        dateKey = "1405-09-25",
+        jalaliYear = 1405,
+        jalaliMonth = 9,
+        jalaliDay = 25,
+        shiftId = 1L,
+        checkInMinute = 8 * 60,
+        checkOutMinute = 18 * 60, // 8h regular + 2h overtime
+      )
+    val config =
+      MonthlySalaryConfigEntity(
+        monthKey = "1405-09",
+        jalaliYear = 1405,
+        jalaliMonth = 9,
+        baseSalaryRial = "110000000",
+        standardMonthlyHours = "220",
+        useCustomOvertimeRate = true,
+        customOvertimeRateRial = "1000000", // 1,000,000 per OT hour
+        maritalAllowance = "5000000",
+        housingAllowance = "9000000",
+        foodAllowance = "14000000",
+        socialSecurityValue = "0",
+        socialSecurityIsPercent = false,
+      )
+    val breakdown =
+      PayrollCalculator.calculate(
+        config = config,
+        customItems = emptyList(),
+        monthAttendance = listOf(rec),
+        shiftsById = mapOf(1L to shift),
+        todayDateKey = "1405-09-25",
+        weekDateKeys = setOf("1405-09-25"),
+      )
+
+    assertEquals(0, breakdown.overtimeHourlyRate.compareTo(BigDecimal("1000000")))
+    // 2h * 1,000,000 = 2,000,000
+    assertEquals(0, breakdown.effectiveOvertimePay.compareTo(BigDecimal("2000000")))
+    // Gross = 110M + 2M + 5M (marital) + 9M + 14M = 140,000,000
+    assertEquals(0, breakdown.grossPay.compareTo(BigDecimal("140000000")))
+  }
+
+  @Test
   fun dashboardCardOrder_preservesCustomOrderAndAppendsMissing() {
-    val parsed = DashboardCardId.parseOrder("registered_leaves,today_income,invalid_id")
-    assertEquals(DashboardCardId.REGISTERED_LEAVES, parsed[0])
-    assertEquals(DashboardCardId.TODAY_INCOME, parsed[1])
+    val parsed = DashboardCardId.parseOrder("attendance_and_leaves,today_worked_income,invalid_id")
+    assertEquals(DashboardCardId.ATTENDANCE_AND_LEAVES, parsed[0])
+    assertEquals(DashboardCardId.TODAY_WORKED_INCOME, parsed[1])
     assertEquals(DashboardCardId.entries.size, parsed.size)
   }
 

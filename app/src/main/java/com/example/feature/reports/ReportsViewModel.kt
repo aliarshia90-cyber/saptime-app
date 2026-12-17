@@ -65,10 +65,14 @@ data class SalarySimulatorInput(
 data class ReportsUiState(
   val currentMonthLabel: String = "",
   val selectedFilter: ReportDateFilter = ReportDateFilter.CURRENT_MONTH,
-  val selectedChartStyle: Chart3DStyle = Chart3DStyle.ISOMETRIC_BARS,
+  val selectedChartStyle: Chart3DStyle = Chart3DStyle.FREE_LINE_CHART,
+  val todaySummary: PeriodAttendanceSummary =
+    PeriodAttendanceSummary(0, 0, 0, 0, 0, 0, 0, 0, 0, 0.0, 0.0, 0.0, 0.0, 0.0),
   val filteredSummary: PeriodAttendanceSummary =
     PeriodAttendanceSummary(0, 0, 0, 0, 0, 0, 0, 0, 0, 0.0, 0.0, 0.0, 0.0, 0.0),
   val weekSummary: PeriodAttendanceSummary =
+    PeriodAttendanceSummary(0, 0, 0, 0, 0, 0, 0, 0, 0, 0.0, 0.0, 0.0, 0.0, 0.0),
+  val monthSummary: PeriodAttendanceSummary =
     PeriodAttendanceSummary(0, 0, 0, 0, 0, 0, 0, 0, 0, 0.0, 0.0, 0.0, 0.0, 0.0),
   val currentMonthPayroll: PayrollBreakdown? = null,
   val activeMonthConfig: MonthlySalaryConfigEntity = MonthlySalaryConfigEntity("1405-01", 1405, 1),
@@ -91,7 +95,7 @@ private data class ReportRawBundle(
 
 private data class ReportControlsState(
   val filter: ReportDateFilter = ReportDateFilter.CURRENT_MONTH,
-  val chartStyle: Chart3DStyle = Chart3DStyle.ISOMETRIC_BARS,
+  val chartStyle: Chart3DStyle = Chart3DStyle.FREE_LINE_CHART,
   val compareMonthAKey: String = "",
   val compareMonthBKey: String = "",
   val simulatorInput: SalarySimulatorInput = SalarySimulatorInput(),
@@ -176,11 +180,23 @@ class ReportsViewModel(application: Application) : AndroidViewModel(application)
         }
       }
 
+    val todaySummary =
+      AttendanceCalculator.summarize(
+        raw.records.filter { it.dateKey == today.dateKey },
+        raw.leaves.filter { it.dateKey == today.dateKey },
+        shiftsById,
+      )
     val filteredSummary = AttendanceCalculator.summarize(filteredRecords, filteredLeaves, shiftsById)
     val weekSummary =
       AttendanceCalculator.summarize(
         raw.records.filter { it.dateKey in weekKeys },
         raw.leaves.filter { it.dateKey in weekKeys },
+        shiftsById,
+      )
+    val monthSummary =
+      AttendanceCalculator.summarize(
+        raw.records.filter { it.jalaliYear == today.year && it.jalaliMonth == today.month },
+        raw.leaves.filter { it.jalaliYear == today.year && it.jalaliMonth == today.month },
         shiftsById,
       )
 
@@ -256,8 +272,10 @@ class ReportsViewModel(application: Application) : AndroidViewModel(application)
       currentMonthLabel = "${today.monthName} ${PersianDigits.formatInt(today.year)}",
       selectedFilter = ctrl.filter,
       selectedChartStyle = ctrl.chartStyle,
+      todaySummary = todaySummary,
       filteredSummary = filteredSummary,
       weekSummary = weekSummary,
+      monthSummary = monthSummary,
       currentMonthPayroll = curSnapshot?.payroll,
       activeMonthConfig = curConfig,
       savedMonthConfigs = raw.configs,
@@ -282,6 +300,7 @@ class ReportsViewModel(application: Application) : AndroidViewModel(application)
   ): List<Chart3DEntry> {
     val chronologicalRecords = filteredRecords.sortedBy { it.dateKey }
     return when (style) {
+      Chart3DStyle.FREE_LINE_CHART,
       Chart3DStyle.ISOMETRIC_BARS,
       Chart3DStyle.PRISM_TREND_RIBBON,
       Chart3DStyle.STACKED_OVERTIME -> {

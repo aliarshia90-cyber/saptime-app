@@ -19,69 +19,62 @@ data class SabttimeFontSpec(
 object SabttimeFonts {
   val all: List<SabttimeFontSpec> =
     listOf(
-      // --- 3 FREE FONTS ---
+      // --- 3 FREE FONTS (Default: Vazir) ---
       SabttimeFontSpec(
         id = "vazirmatn",
-        nameFa = "وزیرمتن (پیش‌فرض)",
-        subtitleFa = "استاندارد، خوانا و بهینه برای رابط فارسی",
+        nameFa = "وزیر (پیش‌فرض)",
+        subtitleFa = "استاندارد، شفاف و بهینه برای اعداد و متون فارسی",
         isPro = false,
         fontFamily = FontFamily(Font(R.font.vazirmatn, FontWeight.Normal)),
       ),
       SabttimeFontSpec(
         id = "noto_sans_arabic",
         nameFa = "نوتو سنس فارسی",
-        subtitleFa = "ساده، رسمی و متوازن",
+        subtitleFa = "ساده، اداری و خوش‌خوان در جدول و فیش حقوقی",
         isPro = false,
         fontFamily = FontFamily(Font(R.font.noto_sans_arabic, FontWeight.Normal)),
       ),
       SabttimeFontSpec(
         id = "noto_naskh_arabic",
         nameFa = "نوتو نسخ",
-        subtitleFa = "تحریری آرام برای مطالعه تاریخ و گزارش",
+        subtitleFa = "تحریری متوازن برای تقویم و گزارش‌های متنی",
         isPro = false,
         fontFamily = FontFamily(Font(R.font.noto_naskh_arabic, FontWeight.Normal)),
       ),
 
-      // --- 6 PRO FONTS ---
+      // --- 5 PRO FONTS (Open-source equivalents to classic Persian display/UI styles) ---
       SabttimeFontSpec(
         id = "lalezar",
-        nameFa = "لاله‌زار",
-        subtitleFa = "نمایشی پرقدرت با حس گرافیکی ایرانی",
+        nameFa = "لاله‌زار نمایشی",
+        subtitleFa = "پرقدرت و گرافیکی مناسب تیترها و اعداد درشت",
         isPro = true,
         fontFamily = FontFamily(Font(R.font.lalezar, FontWeight.Normal)),
       ),
       SabttimeFontSpec(
         id = "ibm_plex_sans_arabic",
-        nameFa = "آی‌بی‌ام پلکس",
-        subtitleFa = "دقیق و مهندسی برای آمار و اعداد",
+        nameFa = "پلکس مدرن (هم‌سبک فدرا)",
+        subtitleFa = "مهندسی، دقیق و بسیار تمیز در داشبوردهای مالی",
         isPro = true,
         fontFamily = FontFamily(Font(R.font.ibm_plex_sans_arabic, FontWeight.Normal)),
       ),
       SabttimeFontSpec(
-        id = "markazi_text",
-        nameFa = "مرکزی",
-        subtitleFa = "ظریف و مطبوعاتی با شخصیت متین",
-        isPro = true,
-        fontFamily = FontFamily(Font(R.font.markazi_text, FontWeight.Normal)),
-      ),
-      SabttimeFontSpec(
         id = "readex_pro",
-        nameFa = "ریدکس پرو",
-        subtitleFa = "هندسی، مدرن و چشم‌نواز",
+        nameFa = "ریدکس پرو (هم‌سبک یکان مدرن)",
+        subtitleFa = "هندسی، روان و چشم‌نواز در صفحات موبایل",
         isPro = true,
         fontFamily = FontFamily(Font(R.font.readex_pro, FontWeight.Normal)),
       ),
       SabttimeFontSpec(
         id = "cairo",
-        nameFa = "قاهره مدرن",
-        subtitleFa = "پویا، شفاف و خوش‌فرم در موبایل",
+        nameFa = "قاهره (هم‌سبک ایران‌سنس)",
+        subtitleFa = "مدرن، خوانا و پرانرژی برای کارت‌ها و نمودارها",
         isPro = true,
         fontFamily = FontFamily(Font(R.font.cairo, FontWeight.Normal)),
       ),
       SabttimeFontSpec(
         id = "amiri",
         nameFa = "امیری کلاسیک",
-        subtitleFa = "برگرفته از خوشنویسی اصیل نسخ",
+        subtitleFa = "الهام‌گرفته از خوشنویسی اصیل نسخ ایرانی",
         isPro = true,
         fontFamily = FontFamily(Font(R.font.amiri, FontWeight.Normal)),
       ),

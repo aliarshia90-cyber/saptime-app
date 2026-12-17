@@ -1,6 +1,9 @@
 package com.example.ui
 
 import android.app.Application
+import android.content.Intent
+import android.net.Uri
+import android.provider.OpenableColumns
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.core.audio.AmbientMusicController
@@ -35,6 +38,12 @@ data class SabttimeUiState(
   val activeFont: SabttimeFontSpec = SabttimeFonts.all.first(),
   val isMusicMuted: Boolean = false,
   val isMusicPlaying: Boolean = false,
+  val selectedMusicTrackId: String = "music_morning",
+  val customMusicUri: String = "",
+  val customMusicName: String = "",
+  val clickSoundEnabled: Boolean = false,
+  val customClickUri: String = "",
+  val customClickName: String = "",
   val todayJalali: JalaliDate = JalaliCalendar.today(),
   val edition: AppEdition = EditionConfig.currentEdition,
   val isProUnlocked: Boolean = EditionConfig.isProUnlocked,
@@ -51,6 +60,7 @@ data class SabttimeUiState(
 }
 
 class SabttimeViewModel(application: Application) : AndroidViewModel(application) {
+  private val appContext = application.applicationContext
   private val prefsRepository = UserPreferencesRepository(application)
   val musicController = AmbientMusicController(application.applicationContext)
 
@@ -82,9 +92,18 @@ class SabttimeViewModel(application: Application) : AndroidViewModel(application
             resolvedFont
           }
 
+        val activeCustomMusic = if (effectivePro) prefs.customMusicUri else ""
+        val activeCustomClick = if (effectivePro) prefs.customClickUri else ""
+
         if (!didSyncInitialAudio) {
           didSyncInitialAudio = true
-          musicController.initializeAndSync(prefs.isMusicMuted)
+          musicController.initializeAndSync(
+            muted = prefs.isMusicMuted,
+            trackId = prefs.selectedMusicTrackId,
+            customUri = activeCustomMusic,
+          )
+        } else {
+          musicController.updateSource(prefs.selectedMusicTrackId, activeCustomMusic)
         }
 
         if (
@@ -113,6 +132,12 @@ class SabttimeViewModel(application: Application) : AndroidViewModel(application
             activeTheme = safeTheme,
             activeFont = safeFont,
             isMusicMuted = prefs.isMusicMuted,
+            selectedMusicTrackId = prefs.selectedMusicTrackId,
+            customMusicUri = activeCustomMusic,
+            customMusicName = if (effectivePro) prefs.customMusicName else "",
+            clickSoundEnabled = prefs.clickSoundEnabled,
+            customClickUri = activeCustomClick,
+            customClickName = if (effectivePro) prefs.customClickName else "",
             todayJalali = JalaliCalendar.today(),
             isProUnlocked = effectivePro,
             isMyketProVerified = prefs.isMyketProVerified,
@@ -141,6 +166,66 @@ class SabttimeViewModel(application: Application) : AndroidViewModel(application
     musicController.setMuted(nextMuted)
     _uiState.update { it.copy(isMusicMuted = nextMuted) }
     viewModelScope.launch { prefsRepository.setMusicMuted(nextMuted) }
+  }
+
+  fun selectMusicTrack(trackId: String) {
+    musicController.updateSource(trackId, "")
+    _uiState.update {
+      it.copy(selectedMusicTrackId = trackId, customMusicUri = "", customMusicName = "")
+    }
+    viewModelScope.launch { prefsRepository.setSelectedMusicTrack(trackId) }
+  }
+
+  fun setCustomMusicAudio(uri: Uri) {
+    if (!_uiState.value.isProUnlocked) {
+      showLockedProPrompt("انتخاب موزیک پس‌زمینه از حافظه دستگاه", "تنظیمات صوتی حرفه‌ای")
+      return
+    }
+    takePersistableReadPermission(uri)
+    val name = resolveFileName(uri) ?: "آهنگ انتخابی دستگاه"
+    musicController.updateSource(_uiState.value.selectedMusicTrackId, uri.toString())
+    _uiState.update { it.copy(customMusicUri = uri.toString(), customMusicName = name) }
+    viewModelScope.launch { prefsRepository.setCustomMusicAudio(uri.toString(), name) }
+  }
+
+  fun clearCustomMusicAudio() {
+    musicController.updateSource(_uiState.value.selectedMusicTrackId, "")
+    _uiState.update { it.copy(customMusicUri = "", customMusicName = "") }
+    viewModelScope.launch { prefsRepository.setCustomMusicAudio("", "") }
+  }
+
+  fun toggleClickSound(enabled: Boolean) {
+    _uiState.update { it.copy(clickSoundEnabled = enabled) }
+    viewModelScope.launch { prefsRepository.setClickSoundEnabled(enabled) }
+    if (enabled) {
+      musicController.playClickFeedback(true, _uiState.value.customClickUri)
+    }
+  }
+
+  fun setCustomClickAudio(uri: Uri) {
+    if (!_uiState.value.isProUnlocked) {
+      showLockedProPrompt("انتخاب صدای کلیک از حافظه دستگاه", "تنظیمات صوتی حرفه‌ای")
+      return
+    }
+    takePersistableReadPermission(uri)
+    val name = resolveFileName(uri) ?: "افکت کلیک انتخابی"
+    _uiState.update {
+      it.copy(customClickUri = uri.toString(), customClickName = name, clickSoundEnabled = true)
+    }
+    viewModelScope.launch { prefsRepository.setCustomClickAudio(uri.toString(), name) }
+    musicController.playClickFeedback(true, uri.toString())
+  }
+
+  fun clearCustomClickAudio() {
+    _uiState.update { it.copy(customClickUri = "", customClickName = "") }
+    viewModelScope.launch { prefsRepository.setCustomClickAudio("", "") }
+  }
+
+  fun triggerClickFeedback(forcePlay: Boolean = false) {
+    val st = _uiState.value
+    if (forcePlay || st.clickSoundEnabled) {
+      musicController.playClickFeedback(true, st.customClickUri)
+    }
   }
 
   fun selectTheme(theme: SabttimeThemeSpec) {
@@ -199,6 +284,25 @@ class SabttimeViewModel(application: Application) : AndroidViewModel(application
 
   fun dismissLockedProPrompt() {
     _uiState.update { it.copy(lockedProPrompt = null) }
+  }
+
+  private fun takePersistableReadPermission(uri: Uri) {
+    runCatching {
+      appContext.contentResolver.takePersistableUriPermission(
+        uri,
+        Intent.FLAG_GRANT_READ_URI_PERMISSION,
+      )
+    }
+  }
+
+  private fun resolveFileName(uri: Uri): String? {
+    return runCatching {
+        appContext.contentResolver.query(uri, null, null, null, null)?.use { cursor ->
+          val idx = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
+          if (idx >= 0 && cursor.moveToFirst()) cursor.getString(idx) else null
+        }
+      }
+      .getOrNull()
   }
 
   override fun onCleared() {

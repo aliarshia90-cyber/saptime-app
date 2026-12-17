@@ -163,13 +163,13 @@ fun ProUpgradeScreen(
         SabttimeThemedCard(theme = theme, headerBandTitle = "امکانات نسخه PRO") {
           Text("امکانات حرفه‌ای ثبتایم", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
           ProBenefitRow(Icons.Rounded.Palette, "۶ تم حرفه‌ای با تغییر کامل چیدمان و ساختار کارت‌ها")
-          ProBenefitRow(Icons.Rounded.FontDownload, "۶ فونت تایپوگرافی فارسی ویژه و خوانا")
-          ProBenefitRow(Icons.Rounded.BarChart, "۴ سبک نمودار سه‌بعدی پیشرفته (مقایسه، روبان روند، انباشته، دایره‌ای)")
+          ProBenefitRow(Icons.Rounded.FontDownload, "۵ فونت تایپوگرافی فارسی ویژه و خوانا")
+          ProBenefitRow(Icons.Rounded.BarChart, "۳ نمودار سه‌بعدی پیشرفته (مقایسه چندماهه، روبان حجمی، ستون انباشته)")
           ProBenefitRow(Icons.Rounded.CompareArrows, "مقایسه هوشمند چندماهه و ابزارهای تحلیل انضباط کاری")
           ProBenefitRow(Icons.Rounded.Calculate, "شبیه‌ساز سناریوی حقوق، اضافه‌کاری و ضرایب")
           ProBenefitRow(Icons.Rounded.FilePresent, "خروجی فیش حقوقی تصویر (PNG)، PDF و اکسل (XLSX)")
           ProBenefitRow(Icons.Rounded.Backup, "پشتیبان‌گیری منظم چندنسخه‌ای JSON و بازیابی کامل")
-          ProBenefitRow(Icons.Rounded.MusicNote, "انتخاب فایل صوتی دلخواه از حافظه برای زنگ بیدارباش")
+          ProBenefitRow(Icons.Rounded.MusicNote, "انتخاب فایل صوتی از حافظه برای موزیک، صدای کلیک، اذان‌گو و بیدارباش")
         }
       }
 

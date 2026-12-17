@@ -109,6 +109,11 @@ fun CalendarScreen(
   val notificationPermissionLauncher =
     rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { _ -> }
 
+  val azanAudioLauncher =
+    rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+      uri?.let { viewModel.setCustomAzanAudio(it) }
+    }
+
   val audioDocumentLauncher =
     rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
       uri?.let { viewModel.setCustomWakeupAudio(it) }
@@ -527,16 +532,55 @@ fun CalendarScreen(
                   FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     AlarmTones.builtIn.forEach { tone ->
                       FilterChip(
-                        selected = ps.azanSoundId == tone.id,
-                        onClick = { viewModel.updatePrayerSettings { it.copy(azanSoundId = tone.id) } },
+                        selected = ps.customAzanUri.isBlank() && ps.azanSoundId == tone.id,
+                        onClick = {
+                          viewModel.updatePrayerSettings {
+                            it.copy(azanSoundId = tone.id, customAzanUri = "", customAzanName = "")
+                          }
+                        },
                         label = { Text(tone.titleFa) },
                       )
                     }
                   }
 
+                  Button(
+                    onClick = {
+                      if (!isProUnlocked) {
+                        onLockedProFeature("انتخاب صدای اذان‌گو از حافظه دستگاه", "قابلیت PRO اوقات شرعی")
+                      } else {
+                        azanAudioLauncher.launch(arrayOf("audio/*"))
+                      }
+                    },
+                    modifier = Modifier.fillMaxWidth().height(48.dp).testTag("pick_custom_azan_audio"),
+                  ) {
+                    Icon(
+                      imageVector = if (isProUnlocked) Icons.Rounded.AudioFile else Icons.Rounded.Lock,
+                      contentDescription = null,
+                      modifier = Modifier.size(16.dp),
+                    )
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text("انتخاب صدای اذان‌گو از حافظه (PRO)")
+                  }
+
+                  if (ps.customAzanUri.isNotBlank()) {
+                    Row(
+                      modifier = Modifier.fillMaxWidth(),
+                      horizontalArrangement = Arrangement.SpaceBetween,
+                      verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                      Text(
+                        text = "اذان‌گوی انتخابی: ${ps.customAzanName}",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.weight(1f),
+                      )
+                      TextButton(onClick = { viewModel.clearCustomAzanAudio() }) { Text("حذف") }
+                    }
+                  }
+
                   Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedButton(
-                      onClick = { viewModel.previewTone(ps.azanSoundId) },
+                      onClick = { viewModel.previewTone(ps.azanSoundId, ps.customAzanUri) },
                       modifier = Modifier.height(48.dp),
                     ) {
                       Icon(Icons.Rounded.PlayArrow, contentDescription = null, modifier = Modifier.size(16.dp))

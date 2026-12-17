@@ -165,6 +165,7 @@ object PayslipExporter {
     lines += "حق مسکن" to PayrollCalculator.formatRial(breakdown.housingAllowance)
     lines += "بن خواربار" to PayrollCalculator.formatRial(breakdown.foodAllowance)
     lines += "حق اولاد" to PayrollCalculator.formatRial(breakdown.childAllowance)
+    lines += "حق تأهل" to PayrollCalculator.formatRial(breakdown.maritalAllowance)
     lines += "کمک‌هزینه‌ها" to PayrollCalculator.formatRial(breakdown.subsidies)
     lines += "حق شیفت" to PayrollCalculator.formatRial(breakdown.shiftAllowance)
     lines += "پاداش / عیدی / سنوات" to PayrollCalculator.formatRial(breakdown.bonus + breakdown.eidBonus + breakdown.severancePay)

@@ -276,11 +276,14 @@ object BackupManager {
               put("shiftMultiplier", c.shiftMultiplier)
               put("useCustomHourlyRate", c.useCustomHourlyRate)
               put("customHourlyRateRial", c.customHourlyRateRial)
+              put("useCustomOvertimeRate", c.useCustomOvertimeRate)
+              put("customOvertimeRateRial", c.customOvertimeRateRial)
               put("workingDaysInMonth", c.workingDaysInMonth)
               put("manualOvertimeOverrideRial", c.manualOvertimeOverrideRial)
               put("housingAllowance", c.housingAllowance)
               put("foodAllowance", c.foodAllowance)
               put("childAllowance", c.childAllowance)
+              put("maritalAllowance", c.maritalAllowance)
               put("subsidies", c.subsidies)
               put("shiftAllowance", c.shiftAllowance)
               put("bonus", c.bonus)
@@ -366,6 +369,8 @@ object BackupManager {
           put("notifyDhuhr", prayerSettings.notifyDhuhr)
           put("notifyMaghrib", prayerSettings.notifyMaghrib)
           put("azanSoundId", prayerSettings.azanSoundId)
+          put("customAzanUri", prayerSettings.customAzanUri)
+          put("customAzanName", prayerSettings.customAzanName)
           put("wakeupEnabled", prayerSettings.wakeupEnabled)
           put("wakeupHour", prayerSettings.wakeupHour)
           put("wakeupMinute", prayerSettings.wakeupMinute)
@@ -495,11 +500,14 @@ object BackupManager {
               shiftMultiplier = o.optString("shiftMultiplier", "1.1"),
               useCustomHourlyRate = o.optBoolean("useCustomHourlyRate", false),
               customHourlyRateRial = o.optString("customHourlyRateRial", "0"),
+              useCustomOvertimeRate = o.optBoolean("useCustomOvertimeRate", false),
+              customOvertimeRateRial = o.optString("customOvertimeRateRial", "0"),
               workingDaysInMonth = o.optInt("workingDaysInMonth", 26),
               manualOvertimeOverrideRial = o.optString("manualOvertimeOverrideRial", ""),
               housingAllowance = o.optString("housingAllowance", "0"),
               foodAllowance = o.optString("foodAllowance", "0"),
               childAllowance = o.optString("childAllowance", "0"),
+              maritalAllowance = o.optString("maritalAllowance", "0"),
               subsidies = o.optString("subsidies", "0"),
               shiftAllowance = o.optString("shiftAllowance", "0"),
               bonus = o.optString("bonus", "0"),
@@ -580,6 +588,8 @@ object BackupManager {
               notifyDhuhr = prayerObj.optBoolean("notifyDhuhr", false),
               notifyMaghrib = prayerObj.optBoolean("notifyMaghrib", false),
               azanSoundId = prayerObj.optString("azanSoundId", "tone_azan_soft"),
+              customAzanUri = prayerObj.optString("customAzanUri", ""),
+              customAzanName = prayerObj.optString("customAzanName", ""),
               wakeupEnabled = prayerObj.optBoolean("wakeupEnabled", false),
               wakeupHour = prayerObj.optInt("wakeupHour", 6),
               wakeupMinute = prayerObj.optInt("wakeupMinute", 0),

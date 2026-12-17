@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.BarChart
 import androidx.compose.material.icons.rounded.FilterList
@@ -27,6 +28,7 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -65,11 +67,54 @@ fun ReportsScreen(
       contentPadding = PaddingValues(16.dp),
       verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-      // 1. Date Filter + Interactive 3D Charts
+      // 0. Daily / Weekly / Monthly Overview Strip
       item {
         SabttimeThemedCard(
           theme = theme,
-          headerBandTitle = "نمودارهای سه‌بعدی تعاملی و فیلتر تاریخ",
+          headerBandTitle = "نمای سریع: روزانه • هفتگی • ماهانه",
+        ) {
+          Text(
+            text = "خلاصه کارکرد و درآمد دوره‌ای",
+            style = MaterialTheme.typography.titleMedium,
+            fontWeight = FontWeight.Bold,
+          )
+          Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+          ) {
+            PeriodMiniTile(
+              title = "امروز (روزانه)",
+              workedText = "${PersianDigits.formatMinutesAsHoursMinutes(uiState.todaySummary.totalWorkedMinutes)} س",
+              subText =
+                uiState.currentMonthPayroll?.let { PayrollCalculator.formatRial(it.todayDailyIncome) }
+                  ?: "۰ ریال",
+              modifier = Modifier.weight(1f),
+            )
+            PeriodMiniTile(
+              title = "هفته جاری",
+              workedText = "${PersianDigits.formatMinutesAsHoursMinutes(uiState.weekSummary.totalWorkedMinutes)} س",
+              subText =
+                uiState.currentMonthPayroll?.let { PayrollCalculator.formatRial(it.weeklyIncome) }
+                  ?: "۰ ریال",
+              modifier = Modifier.weight(1f),
+            )
+            PeriodMiniTile(
+              title = "ماه جاری",
+              workedText = "${PersianDigits.formatMinutesAsHoursMinutes(uiState.monthSummary.totalWorkedMinutes)} س",
+              subText =
+                uiState.currentMonthPayroll?.let { PayrollCalculator.formatRial(it.netPay) }
+                  ?: "۰ ریال",
+              modifier = Modifier.weight(1f),
+            )
+          }
+        }
+      }
+
+      // 1. Date Filter + Interactive 3D & Line Charts
+      item {
+        SabttimeThemedCard(
+          theme = theme,
+          headerBandTitle = "نمودارهای تعاملی و سه‌بعدی",
         ) {
           Row(
             verticalAlignment = Alignment.CenterVertically,
@@ -103,7 +148,7 @@ fun ReportsScreen(
             Column {
               Text(uiState.selectedChartStyle.titleFa, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
               Text(
-                text = uiState.selectedChartStyle.subtitleFa + " • برای جزئیات روی ستون‌ها لمس کنید",
+                text = uiState.selectedChartStyle.subtitleFa + " • برای جزئیات روی نقاط/ستون‌ها لمس کنید",
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
               )
@@ -148,7 +193,7 @@ fun ReportsScreen(
             entries = uiState.chartEntries,
             theme = theme,
             emptyMessage =
-              "در بازه «${uiState.selectedFilter.titleFa}» هنوز کارکرد یا حقوقی ثبت نشده است. از بخش کارکرد یا حقوق داده ثبت کنید تا نمودار سه‌بعدی ترسیم شود.",
+              "در بازه «${uiState.selectedFilter.titleFa}» هنوز کارکرد یا حقوقی ثبت نشده است. از بخش کارکرد یا حقوق داده ثبت کنید تا نمودار ترسیم شود.",
           )
         }
       }
@@ -160,7 +205,7 @@ fun ReportsScreen(
           headerBandTitle = "خلاصه بازه: ${uiState.selectedFilter.titleFa}",
         ) {
           Text(
-            text = "خلاصه آماری (${uiState.selectedFilter.titleFa})",
+            text = "جزئیات آماری (${uiState.selectedFilter.titleFa})",
             style = MaterialTheme.typography.titleMedium,
             fontWeight = FontWeight.Bold,
           )
@@ -277,5 +322,45 @@ private fun ReportLine(label: String, value: String) {
     Text(label, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     Spacer(modifier = Modifier.width(8.dp))
     Text(value, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
+  }
+}
+
+@Composable
+private fun PeriodMiniTile(
+  title: String,
+  workedText: String,
+  subText: String,
+  modifier: Modifier = Modifier,
+) {
+  Surface(
+    modifier = modifier,
+    shape = RoundedCornerShape(14.dp),
+    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
+    border = BorderStroke(0.8.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.35f)),
+  ) {
+    Column(
+      modifier = Modifier.padding(horizontal = 10.dp, vertical = 10.dp),
+      verticalArrangement = Arrangement.spacedBy(3.dp),
+    ) {
+      Text(
+        text = title,
+        style = MaterialTheme.typography.labelSmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        maxLines = 1,
+      )
+      Text(
+        text = workedText,
+        style = MaterialTheme.typography.titleSmall,
+        fontWeight = FontWeight.Bold,
+        color = MaterialTheme.colorScheme.primary,
+        maxLines = 1,
+      )
+      Text(
+        text = subText,
+        style = MaterialTheme.typography.labelSmall,
+        color = MaterialTheme.colorScheme.onSurface,
+        maxLines = 1,
+      )
+    }
   }
 }

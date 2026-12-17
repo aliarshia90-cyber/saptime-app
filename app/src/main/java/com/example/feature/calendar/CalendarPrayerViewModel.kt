@@ -210,6 +210,24 @@ class CalendarPrayerViewModel(application: Application) : AndroidViewModel(appli
     }
   }
 
+  fun setCustomAzanAudio(uri: Uri) {
+    if (!EditionConfig.isProUnlocked) return
+    runCatching {
+      appContext.contentResolver.takePersistableUriPermission(
+        uri,
+        Intent.FLAG_GRANT_READ_URI_PERMISSION,
+      )
+    }
+    val displayName = resolveFileName(uri) ?: "اذان‌گوی انتخابی دستگاه"
+    updatePrayerSettings {
+      it.copy(customAzanUri = uri.toString(), customAzanName = displayName)
+    }
+  }
+
+  fun clearCustomAzanAudio() {
+    updatePrayerSettings { it.copy(customAzanUri = "", customAzanName = "") }
+  }
+
   fun setCustomWakeupAudio(uri: Uri) {
     if (!EditionConfig.isProUnlocked) return
     runCatching {

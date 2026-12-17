@@ -144,6 +144,7 @@ private fun SabttimeMainScaffold(
   var showExitConfirmDialog by remember { mutableStateOf(false) }
 
   val navigateTo: (SabttimeDestination) -> Unit = { dest ->
+    viewModel.triggerClickFeedback()
     showProUpgrade = false
     navController.navigate(dest.route) {
       popUpTo(navController.graph.findStartDestination().id) { saveState = true }
@@ -311,11 +312,21 @@ private fun SabttimeMainScaffold(
                 SettingsScreen(
                   uiState = uiState,
                   onToggleMusicMute = viewModel::toggleMusicMute,
+                  onSelectMusicTrack = viewModel::selectMusicTrack,
+                  onPickCustomMusic = viewModel::setCustomMusicAudio,
+                  onClearCustomMusic = viewModel::clearCustomMusicAudio,
+                  onToggleClickSound = viewModel::toggleClickSound,
+                  onPickCustomClick = viewModel::setCustomClickAudio,
+                  onClearCustomClick = viewModel::clearCustomClickAudio,
+                  onTestClickSound = { viewModel.triggerClickFeedback(forcePlay = true) },
                   onSelectTheme = viewModel::selectTheme,
                   onSelectFont = viewModel::selectFont,
                   onSavePatternNodes = viewModel::setPatternLockNodes,
                   onClearPatternLock = viewModel::clearPatternLock,
                   onOpenProUpgrade = { showProUpgrade = true },
+                  onLockedProFeature = { title, category ->
+                    viewModel.showLockedProPrompt(title, category)
+                  },
                   onShowMessage = { msg ->
                     coroutineScope.launch { snackbarHostState.showSnackbar(msg) }
                   },

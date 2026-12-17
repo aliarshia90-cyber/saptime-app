@@ -36,6 +36,7 @@ object AlarmTones {
       BuiltInAlarmTone("tone_azan_soft", "نوای اذان ملایم", R.raw.tone_azan_soft),
       BuiltInAlarmTone("tone_fajr_chime", "زنگ سحرگاهی آرام", R.raw.tone_fajr_chime),
       BuiltInAlarmTone("tone_wakeup_gentle", "آلارم بیدارباش طلوع", R.raw.tone_wakeup_gentle),
+      BuiltInAlarmTone("tone_alarm_crystal", "زنگ هشدار کریستالی", R.raw.tone_alarm_crystal),
     )
 
   fun findById(id: String): BuiltInAlarmTone = builtIn.firstOrNull { it.id == id } ?: builtIn.first()
@@ -170,7 +171,7 @@ object SabttimeAlarmScheduler {
       title = "اذان صبح (${prayerTimes.cityNameFa})",
       body = "وقت اذان صبح به افق ${prayerTimes.cityNameFa} فرا رسید.",
       toneId = settings.azanSoundId,
-      customUri = "",
+      customUri = settings.customAzanUri,
     )
     scheduleOrCancelDaily(
       context = context,
@@ -180,7 +181,7 @@ object SabttimeAlarmScheduler {
       title = "اذان ظهر (${prayerTimes.cityNameFa})",
       body = "وقت اذان ظهر به افق ${prayerTimes.cityNameFa} فرا رسید.",
       toneId = settings.azanSoundId,
-      customUri = "",
+      customUri = settings.customAzanUri,
     )
     scheduleOrCancelDaily(
       context = context,
@@ -190,7 +191,7 @@ object SabttimeAlarmScheduler {
       title = "اذان مغرب (${prayerTimes.cityNameFa})",
       body = "وقت اذان مغرب به افق ${prayerTimes.cityNameFa} فرا رسید.",
       toneId = settings.azanSoundId,
-      customUri = "",
+      customUri = settings.customAzanUri,
     )
     scheduleOrCancelDaily(
       context = context,

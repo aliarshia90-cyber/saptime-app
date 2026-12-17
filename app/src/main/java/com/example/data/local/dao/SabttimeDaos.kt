@@ -84,6 +84,9 @@ interface SalaryDao {
   @Query("SELECT * FROM monthly_salary_configs WHERE monthKey = :monthKey LIMIT 1")
   suspend fun getMonthConfig(monthKey: String): MonthlySalaryConfigEntity?
 
+  @Query("SELECT * FROM monthly_salary_configs ORDER BY monthKey DESC LIMIT 1")
+  suspend fun getLatestMonthConfig(): MonthlySalaryConfigEntity?
+
   @Insert(onConflict = OnConflictStrategy.REPLACE)
   suspend fun upsertMonthConfig(config: MonthlySalaryConfigEntity)
 

@@ -2,9 +2,9 @@ package com.example.feature.settings
 
 import android.content.Intent
 import android.net.Uri
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -13,398 +13,316 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.VolumeOff
-import androidx.compose.material.icons.automirrored.rounded.VolumeUp
-import androidx.compose.material.icons.rounded.AlternateEmail
-import androidx.compose.material.icons.rounded.CheckCircle
-import androidx.compose.material.icons.rounded.ContentCopy
-import androidx.compose.material.icons.rounded.Email
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowLeft
+import androidx.compose.material.icons.rounded.Backup
 import androidx.compose.material.icons.rounded.FontDownload
 import androidx.compose.material.icons.rounded.Lock
+import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.Person
-import androidx.compose.material.icons.rounded.Storefront
-import androidx.compose.material.icons.rounded.Verified
+import androidx.compose.material.icons.rounded.StarRate
 import androidx.compose.material.icons.rounded.WorkspacePremium
-import androidx.compose.material3.Button
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.example.core.billing.MyketBillingManager
 import com.example.core.calendar.PersianDigits
 import com.example.core.designsystem.LocalSabttimeTheme
 import com.example.core.designsystem.SabttimeFontSpec
-import com.example.core.designsystem.SabttimeFonts
 import com.example.core.designsystem.SabttimeThemeSpec
-import com.example.core.designsystem.SabttimeThemes
 import com.example.core.edition.EditionConfig
 import com.example.ui.SabttimeUiState
 import com.example.ui.components.SabttimeThemedBackdrop
 import com.example.ui.components.SabttimeThemedCard
 
+private enum class SettingsSubPage(
+  val titleFa: String,
+  val subtitleFa: String,
+) {
+  THEME("تم و تغییر چیدمان", "۳ تم رایگان و ۶ تم پولی با تغییر ساختار صفحه خانه"),
+  FONT("فونت و تایپوگرافی فارسی", "پیش‌فرض وزیر • ۳ فونت رایگان و ۵ فونت پولی"),
+  AUDIO("صدا، موزیک، کلیک، اذان و آلارم", "تنظیم آهنگ پس‌زمینه، افکت کلیک، اذان‌گو و بیدارباش"),
+  SECURITY("امنیت و قفل الگویی", "تنظیم الگوی امنیتی ورود به برنامه (رایگان)"),
+  BACKUP("پشتیبان‌گیری چندنسخه‌ای", "ذخیره و بازیابی منظم اطلاعات ثبتایم (PRO)"),
+  CONTACT("ارتباط با ما و وضعیت نسخه", "${EditionConfig.CREATOR_NAME} • ایمیل و شناسه ارتباطی"),
+}
+
 @Composable
 fun SettingsScreen(
   uiState: SabttimeUiState,
   onToggleMusicMute: () -> Unit,
+  onSelectMusicTrack: (String) -> Unit,
+  onPickCustomMusic: (Uri) -> Unit,
+  onClearCustomMusic: () -> Unit,
+  onToggleClickSound: (Boolean) -> Unit,
+  onPickCustomClick: (Uri) -> Unit,
+  onClearCustomClick: () -> Unit,
+  onTestClickSound: () -> Unit,
   onSelectTheme: (SabttimeThemeSpec) -> Unit,
   onSelectFont: (SabttimeFontSpec) -> Unit,
   onSavePatternNodes: (List<Int>) -> Unit,
   onClearPatternLock: () -> Unit,
   onOpenProUpgrade: () -> Unit,
+  onLockedProFeature: (String, String) -> Unit,
   onShowMessage: (String) -> Unit,
   modifier: Modifier = Modifier,
 ) {
   val activeTheme = LocalSabttimeTheme.current
   val context = LocalContext.current
-  @Suppress("DEPRECATION")
-  val clipboardManager = LocalClipboardManager.current
+  var activeSubPage by rememberSaveable { mutableStateOf<SettingsSubPage?>(null) }
 
-  val freeThemes = SabttimeThemes.all.filter { !it.isPro }
-  val proThemes = SabttimeThemes.all.filter { it.isPro }
-  val freeFonts = SabttimeFonts.all.filter { !it.isPro }
-  val proFonts = SabttimeFonts.all.filter { it.isPro }
+  BackHandler(enabled = activeSubPage != null) {
+    activeSubPage = null
+  }
 
   SabttimeThemedBackdrop(theme = activeTheme, modifier = modifier.fillMaxSize()) {
     LazyColumn(
       modifier = Modifier.fillMaxSize().widthIn(max = 720.dp).align(Alignment.TopCenter),
       contentPadding = PaddingValues(horizontal = 16.dp, vertical = 16.dp),
-      verticalArrangement = Arrangement.spacedBy(18.dp),
+      verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-      // 1. Background Light Music Section
-      item {
-        SettingsSectionCard(
-          title = "کنترلر آهنگ پس‌زمینه",
-          icon =
-            if (uiState.isMusicMuted) Icons.AutoMirrored.Rounded.VolumeOff
-            else Icons.AutoMirrored.Rounded.VolumeUp,
-          theme = activeTheme,
-        ) {
-          Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween,
-          ) {
-            Column(modifier = Modifier.weight(1f)) {
-              Text(
-                text = "موسیقی لایت پس‌زمینه",
-                style = MaterialTheme.typography.titleSmall,
-                fontWeight = FontWeight.SemiBold,
-              )
-              Text(
-                text =
-                  if (uiState.isMusicMuted) "صدا قطع است و وضعیت در حافظه ذخیره شده"
-                  else "پخش لایت بدون بار روی ترد اصلی (Main Thread)",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-              )
-            }
-            Spacer(modifier = Modifier.width(12.dp))
-            Switch(
-              checked = !uiState.isMusicMuted,
-              onCheckedChange = { onToggleMusicMute() },
-              modifier = Modifier.testTag("settings_music_switch"),
-            )
-          }
-        }
-      }
-
-      // 2. Theme & Layout System (3 Free + 6 Pro)
-      item {
-        SettingsSectionCard(
-          title =
-            "سیستم تغییر تم و چیدمان (${PersianDigits.formatInt(3)} رایگان + ${PersianDigits.formatInt(6)} پولی)",
-          icon = Icons.Rounded.Palette,
-          theme = activeTheme,
-        ) {
-          Text(
-            text = "با تغییر هر تم، علاوه بر پالت رنگ، چینش کارت‌ها و ساختار صفحه خانه نیز تغییر می‌کند.",
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-          )
-
-          Spacer(modifier = Modifier.height(6.dp))
-          GroupLabel(text = "تم‌های رایگان (${PersianDigits.formatInt(freeThemes.size)})")
-          Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            freeThemes.forEach { themeSpec ->
-              ThemeOptionRow(
-                themeSpec = themeSpec,
-                isSelected = uiState.activeTheme.id == themeSpec.id,
-                isLocked = false,
-                onClick = { onSelectTheme(themeSpec) },
-              )
-            }
-          }
-
-          Spacer(modifier = Modifier.height(8.dp))
-          GroupLabel(
-            text =
-              "تم‌های حرفه‌ای / PRO (${PersianDigits.formatInt(proThemes.size)})" +
-                if (uiState.isProUnlocked) " • باز" else " • قفل مایکت",
-          )
-          Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            proThemes.forEach { themeSpec ->
-              ThemeOptionRow(
-                themeSpec = themeSpec,
-                isSelected = uiState.activeTheme.id == themeSpec.id,
-                isLocked = !uiState.isProUnlocked,
-                onClick = { onSelectTheme(themeSpec) },
+      val subPage = activeSubPage
+      if (subPage == null) {
+        // Root Vertical Settings Menu
+        item {
+          SabttimeThemedCard(theme = activeTheme, headerBandTitle = "تنظیمات و شخصی‌سازی ثبتایم") {
+            Row(
+              modifier = Modifier.fillMaxWidth(),
+              verticalAlignment = Alignment.CenterVertically,
+              horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+              Column(modifier = Modifier.weight(1f)) {
+                Text("موسیقی پس‌زمینه سریع", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                Text(
+                  text = if (uiState.isMusicMuted) "پخش پس‌زمینه قطع است" else "در حال پخش ملایم",
+                  style = MaterialTheme.typography.bodySmall,
+                  color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+              }
+              Switch(
+                checked = !uiState.isMusicMuted,
+                onCheckedChange = { onToggleMusicMute() },
+                modifier = Modifier.testTag("settings_quick_music_switch"),
               )
             }
           }
         }
-      }
 
-      // 3. Font System (3 Free + 6 Pro)
-      item {
-        SettingsSectionCard(
-          title =
-            "سیستم تغییر فونت (${PersianDigits.formatInt(3)} رایگان + ${PersianDigits.formatInt(6)} پولی)",
-          icon = Icons.Rounded.FontDownload,
-          theme = activeTheme,
-        ) {
-          Text(
-            text = "فونت‌های فارسی به‌صورت آفلاین داخل برنامه قرار دارند و با یک لمس اعمال می‌شوند.",
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        item {
+          SettingsMenuTile(
+            title = "تم و تغییر چیدمان",
+            subtitle = "فعال: ${uiState.activeTheme.nameFa} • ${PersianDigits.formatInt(3)} رایگان + ${PersianDigits.formatInt(6)} پولی",
+            icon = Icons.Rounded.Palette,
+            theme = activeTheme,
+            testTag = "settings_menu_theme",
+            onClick = { activeSubPage = SettingsSubPage.THEME },
           )
-
-          Spacer(modifier = Modifier.height(6.dp))
-          GroupLabel(text = "فونت‌های رایگان (${PersianDigits.formatInt(freeFonts.size)})")
-          Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            freeFonts.forEach { fontSpec ->
-              FontOptionRow(
-                fontSpec = fontSpec,
-                isSelected = uiState.activeFont.id == fontSpec.id,
-                isLocked = false,
-                cornerRadiusDp = activeTheme.cornerRadiusDp,
-                onClick = { onSelectFont(fontSpec) },
-              )
-            }
-          }
-
-          Spacer(modifier = Modifier.height(8.dp))
-          GroupLabel(
-            text =
-              "فونت‌های حرفه‌ای / PRO (${PersianDigits.formatInt(proFonts.size)})" +
-                if (uiState.isProUnlocked) " • باز" else " • قفل مایکت",
-          )
-          Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            proFonts.forEach { fontSpec ->
-              FontOptionRow(
-                fontSpec = fontSpec,
-                isSelected = uiState.activeFont.id == fontSpec.id,
-                isLocked = !uiState.isProUnlocked,
-                cornerRadiusDp = activeTheme.cornerRadiusDp,
-                onClick = { onSelectFont(fontSpec) },
-              )
-            }
-          }
         }
-      }
 
-      // 4. Edition & Myket Configuration Status
-      item {
-        SettingsSectionCard(
-          title = "پیکربندی نسخه و پنل مایکت",
-          icon = Icons.Rounded.Storefront,
-          theme = activeTheme,
-        ) {
-          val myket = uiState.myketBillingConfig
-          InfoKeyValueRow(label = "نسخه فعال بیلد", value = uiState.edition.id)
-          InfoKeyValueRow(label = "عنوان نسخه", value = uiState.edition.persianTitle)
-          InfoKeyValueRow(
-            label = "وضعیت قابلیت‌های PRO",
-            value =
-              when {
-                uiState.isProUnlocked && uiState.edition.id == "ownerUnlocked" -> "باز (نسخه سازنده)"
-                uiState.isProUnlocked -> "باز (پرداخت مایکت تاییدشده)"
-                else -> "قفل (نسخه مایکت)"
-              },
+        item {
+          SettingsMenuTile(
+            title = "فونت فارسی برنامه",
+            subtitle = "فعال: ${uiState.activeFont.nameFa} • ${PersianDigits.formatInt(3)} رایگان + ${PersianDigits.formatInt(5)} پولی",
+            icon = Icons.Rounded.FontDownload,
+            theme = activeTheme,
+            testTag = "settings_menu_font",
+            onClick = { activeSubPage = SettingsSubPage.FONT },
           )
-          InfoKeyValueRow(
-            label = "کلید عمومی مایکت",
-            value =
-              if (myket.isPublicKeySet) "تنظیم‌شده"
-              else "تنظیم‌نشده (در انتظار ثبت در پنل مایکت)",
+        }
+
+        item {
+          SettingsMenuTile(
+            title = "تنظیمات صوتی، اذان و آلارم",
+            subtitle = "موزیک پس‌زمینه، صدای کلیک، اذان‌گو و آلارم بیدارباش",
+            icon = Icons.Rounded.MusicNote,
+            theme = activeTheme,
+            testTag = "settings_menu_audio",
+            onClick = { activeSubPage = SettingsSubPage.AUDIO },
           )
-          InfoKeyValueRow(label = "شناسه محصول (SKU)", value = myket.proSku)
-          InfoKeyValueRow(
-            label = "درگاه پرداخت مایکت",
-            value =
-              if (myket.isReadyForStorePurchase) "متصل و آماده تایید"
-              else "نیازمند وارد کردن کلید عمومی در gradle.properties",
+        }
+
+        item {
+          SettingsMenuTile(
+            title = "امنیت و قفل الگویی",
+            subtitle = if (uiState.isPatternLockEnabled) "قفل الگویی فعال است" else "تنظیم الگوی امنیتی (رایگان)",
+            icon = Icons.Rounded.Lock,
+            theme = activeTheme,
+            testTag = "settings_menu_security",
+            onClick = { activeSubPage = SettingsSubPage.SECURITY },
           )
-          Spacer(modifier = Modifier.height(6.dp))
-          Button(
+        }
+
+        item {
+          SettingsMenuTile(
+            title = "پشتیبان‌گیری و بازیابی چندنسخه‌ای",
+            subtitle = if (uiState.isProUnlocked) "ایجاد، نگهداری و بازیابی فایل پشتیبان (PRO باز)" else "نسخه حرفه‌ای (PRO)",
+            icon = Icons.Rounded.Backup,
+            theme = activeTheme,
+            testTag = "settings_menu_backup",
+            onClick = { activeSubPage = SettingsSubPage.BACKUP },
+          )
+        }
+
+        item {
+          SettingsMenuTile(
+            title = if (uiState.isProUnlocked) "امکانات نسخه حرفه‌ای (PRO باز)" else "خرید نسخه حرفه‌ای (PRO) از مایکت",
+            subtitle =
+              if (uiState.isProUnlocked) "تمام قابلیت‌های حرفه‌ای فعال است"
+              else "باز کردن تم‌ها، فونت‌ها، انتخاب آهنگ از حافظه، نمودارها و خروجی‌های PDF/Excel",
+            icon = Icons.Rounded.WorkspacePremium,
+            theme = activeTheme,
+            testTag = "settings_open_pro_upgrade",
             onClick = onOpenProUpgrade,
-            modifier = Modifier.fillMaxWidth().height(48.dp).testTag("settings_open_pro_upgrade"),
-          ) {
-            Icon(Icons.Rounded.WorkspacePremium, contentDescription = null)
-            Spacer(modifier = Modifier.width(6.dp))
-            Text(if (uiState.isProUnlocked) "مشاهده امکانات نسخه PRO" else "صفحه ارتقا و پرداخت مایکت")
-          }
-        }
-      }
-
-      // 4B. Pattern Lock (Free)
-      item {
-        SecurityPatternLockCard(
-          uiState = uiState,
-          theme = activeTheme,
-          onSavePatternNodes = onSavePatternNodes,
-          onClearPatternLock = onClearPatternLock,
-          onShowMessage = onShowMessage,
-        )
-      }
-
-      // 4C. Multi-version Backups (PRO)
-      item {
-        MultiVersionBackupCard(
-          uiState = uiState,
-          theme = activeTheme,
-          onOpenProUpgrade = onOpenProUpgrade,
-          onShowMessage = onShowMessage,
-        )
-      }
-
-      // 4D. Myket Rating
-      item {
-        MyketRatingCard(
-          theme = activeTheme,
-          onShowMessage = onShowMessage,
-        )
-      }
-
-      // 5. Contact Us (ارتباط با ما)
-      item {
-        SettingsSectionCard(
-          title = "ارتباط با ما",
-          icon = Icons.Rounded.Person,
-          theme = activeTheme,
-        ) {
-          InfoKeyValueRow(label = "طراح و سازنده", value = EditionConfig.CREATOR_NAME)
-
-          HorizontalDivider(
-            modifier = Modifier.padding(vertical = 4.dp),
-            color = MaterialTheme.colorScheme.outline.copy(alpha = 0.35f),
           )
+        }
 
-          Surface(
+        item {
+          SettingsMenuTile(
+            title = "امتیازدهی به ثبتایم در مایکت",
+            subtitle = "ثبت نظر و ۵ ستاره برای حمایت از توسعه برنامه",
+            icon = Icons.Rounded.StarRate,
+            theme = activeTheme,
+            testTag = "settings_rate_myket_button",
             onClick = {
-              val intent =
-                Intent(Intent.ACTION_SENDTO).apply {
-                  data = Uri.parse("mailto:${EditionConfig.CREATOR_EMAIL}")
-                  putExtra(Intent.EXTRA_SUBJECT, "پشتیبانی ثبتایم (SABTTIME)")
-                }
-              val launched = runCatching { context.startActivity(intent) }.isSuccess
+              if (!MyketBillingManager.isMyketInstalled(context)) {
+                onShowMessage("فروشگاه مایکت روی دستگاه نصب نیست.")
+                return@SettingsMenuTile
+              }
+              val pkg = context.packageName
+              val launched =
+                runCatching {
+                  context.startActivity(
+                    Intent(Intent.ACTION_VIEW, Uri.parse("myket://comment?id=$pkg")).apply {
+                      setPackage("ir.mservices.market")
+                    }
+                  )
+                }.isSuccess ||
+                  runCatching {
+                    context.startActivity(
+                      Intent(Intent.ACTION_VIEW, Uri.parse("myket://details?id=$pkg")).apply {
+                        setPackage("ir.mservices.market")
+                      }
+                    )
+                  }.isSuccess
               if (!launched) {
-                clipboardManager.setText(AnnotatedString(EditionConfig.CREATOR_EMAIL))
-                onShowMessage("ایمیل ${EditionConfig.CREATOR_EMAIL} در حافظه کپی شد")
+                onShowMessage("باز کردن صفحه ثبتایم در مایکت ناموفق بود.")
               }
             },
-            shape = RoundedCornerShape((activeTheme.cornerRadiusDp * 0.6f).dp),
-            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
-            modifier = Modifier.fillMaxWidth().testTag("contact_email_button"),
-          ) {
-            Row(
-              modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 14.dp),
-              verticalAlignment = Alignment.CenterVertically,
-              horizontalArrangement = Arrangement.SpaceBetween,
-            ) {
-              Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-              ) {
-                Icon(
-                  imageVector = Icons.Rounded.Email,
-                  contentDescription = "ایمیل",
-                  tint = MaterialTheme.colorScheme.primary,
-                )
-                Column {
-                  Text(
-                    text = "ایمیل پشتیبانی",
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                  )
-                  Text(
-                    text = EditionConfig.CREATOR_EMAIL,
-                    style = MaterialTheme.typography.bodyMedium,
-                    fontWeight = FontWeight.SemiBold,
-                  )
-                }
-              }
-              Icon(
-                imageVector = Icons.Rounded.ContentCopy,
-                contentDescription = "ارسال یا کپی ایمیل",
-                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.size(18.dp),
+          )
+        }
+
+        item {
+          SettingsMenuTile(
+            title = "ارتباط با ما و اطلاعات سازنده",
+            subtitle = "${EditionConfig.CREATOR_NAME} • ${EditionConfig.CREATOR_EMAIL} • ${EditionConfig.CREATOR_HANDLE}",
+            icon = Icons.Rounded.Person,
+            theme = activeTheme,
+            testTag = "settings_menu_contact",
+            onClick = { activeSubPage = SettingsSubPage.CONTACT },
+          )
+        }
+      } else {
+        // Detail Sub-Page Header
+        item {
+          SettingsSubPageHeader(
+            title = subPage.titleFa,
+            subtitle = subPage.subtitleFa,
+            theme = activeTheme,
+            onBack = { activeSubPage = null },
+          )
+        }
+
+        when (subPage) {
+          SettingsSubPage.THEME -> {
+            item {
+              SettingsThemesSubPage(
+                uiState = uiState,
+                activeTheme = activeTheme,
+                onSelectTheme = onSelectTheme,
               )
             }
           }
 
-          Surface(
-            onClick = {
-              clipboardManager.setText(AnnotatedString(EditionConfig.CREATOR_HANDLE))
-              onShowMessage("شناسه ${EditionConfig.CREATOR_HANDLE} کپی شد")
-            },
-            shape = RoundedCornerShape((activeTheme.cornerRadiusDp * 0.6f).dp),
-            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
-            modifier = Modifier.fillMaxWidth().testTag("contact_handle_button"),
-          ) {
-            Row(
-              modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 14.dp),
-              verticalAlignment = Alignment.CenterVertically,
-              horizontalArrangement = Arrangement.SpaceBetween,
-            ) {
-              Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-              ) {
-                Icon(
-                  imageVector = Icons.Rounded.AlternateEmail,
-                  contentDescription = "شناسه ارتباطی",
-                  tint = MaterialTheme.colorScheme.primary,
-                )
-                Column {
-                  Text(
-                    text = "شناسه ارتباطی",
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                  )
-                  Text(
-                    text = EditionConfig.CREATOR_HANDLE,
-                    style = MaterialTheme.typography.bodyMedium,
-                    fontWeight = FontWeight.SemiBold,
-                  )
-                }
-              }
-              Icon(
-                imageVector = Icons.Rounded.ContentCopy,
-                contentDescription = "کپی شناسه",
-                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.size(18.dp),
+          SettingsSubPage.FONT -> {
+            item {
+              SettingsFontsSubPage(
+                uiState = uiState,
+                activeTheme = activeTheme,
+                onSelectFont = onSelectFont,
+              )
+            }
+          }
+
+          SettingsSubPage.AUDIO -> {
+            item {
+              SettingsAudioSubPageContent(
+                uiState = uiState,
+                theme = activeTheme,
+                onToggleMusicMute = onToggleMusicMute,
+                onSelectMusicTrack = onSelectMusicTrack,
+                onPickCustomMusic = onPickCustomMusic,
+                onClearCustomMusic = onClearCustomMusic,
+                onToggleClickSound = onToggleClickSound,
+                onPickCustomClick = onPickCustomClick,
+                onClearCustomClick = onClearCustomClick,
+                onTestClickSound = onTestClickSound,
+                onLockedProFeature = onLockedProFeature,
+              )
+            }
+          }
+
+          SettingsSubPage.SECURITY -> {
+            item {
+              SecurityPatternLockCard(
+                uiState = uiState,
+                theme = activeTheme,
+                onSavePatternNodes = onSavePatternNodes,
+                onClearPatternLock = onClearPatternLock,
+                onShowMessage = onShowMessage,
+              )
+            }
+          }
+
+          SettingsSubPage.BACKUP -> {
+            item {
+              MultiVersionBackupCard(
+                uiState = uiState,
+                theme = activeTheme,
+                onOpenProUpgrade = onOpenProUpgrade,
+                onShowMessage = onShowMessage,
+              )
+            }
+          }
+
+          SettingsSubPage.CONTACT -> {
+            item {
+              SettingsContactAndEditionSubPage(
+                uiState = uiState,
+                activeTheme = activeTheme,
+                onOpenProUpgrade = onOpenProUpgrade,
+                onShowMessage = onShowMessage,
               )
             }
           }
@@ -415,65 +333,24 @@ fun SettingsScreen(
 }
 
 @Composable
-private fun SettingsSectionCard(
+private fun SettingsMenuTile(
   title: String,
-  icon: androidx.compose.ui.graphics.vector.ImageVector,
+  subtitle: String,
+  icon: ImageVector,
   theme: SabttimeThemeSpec,
-  content: @Composable () -> Unit,
-) {
-  SabttimeThemedCard(theme = theme, headerBandTitle = title) {
-    Row(
-      verticalAlignment = Alignment.CenterVertically,
-      horizontalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-      Icon(
-        imageVector = icon,
-        contentDescription = null,
-        tint = MaterialTheme.colorScheme.primary,
-        modifier = Modifier.size(20.dp),
-      )
-      Text(
-        text = title,
-        style = MaterialTheme.typography.titleMedium,
-        fontWeight = FontWeight.Bold,
-      )
-    }
-    content()
-  }
-}
-
-@Composable
-private fun GroupLabel(text: String) {
-  Text(
-    text = text,
-    style = MaterialTheme.typography.labelLarge,
-    color = MaterialTheme.colorScheme.primary,
-    fontWeight = FontWeight.Bold,
-  )
-}
-
-@Composable
-private fun ThemeOptionRow(
-  themeSpec: SabttimeThemeSpec,
-  isSelected: Boolean,
-  isLocked: Boolean,
+  testTag: String,
   onClick: () -> Unit,
 ) {
-  val borderColor =
-    if (isSelected) MaterialTheme.colorScheme.primary
-    else MaterialTheme.colorScheme.outline.copy(alpha = 0.45f)
-
   Surface(
     onClick = onClick,
-    shape = RoundedCornerShape((themeSpec.cornerRadiusDp * 0.7f).dp),
-    color =
-      if (isSelected) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f)
-      else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.42f),
-    border = BorderStroke(if (isSelected) 1.6.dp else 0.8.dp, borderColor),
-    modifier = Modifier.fillMaxWidth().testTag("theme_option_${themeSpec.id}"),
+    shape = RoundedCornerShape(theme.cornerRadiusDp.dp),
+    color = MaterialTheme.colorScheme.surface,
+    border = BorderStroke(0.8.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.42f)),
+    tonalElevation = 1.dp,
+    modifier = Modifier.fillMaxWidth().testTag(testTag),
   ) {
     Row(
-      modifier = Modifier.fillMaxWidth().padding(12.dp),
+      modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 14.dp),
       verticalAlignment = Alignment.CenterVertically,
       horizontalArrangement = Arrangement.SpaceBetween,
     ) {
@@ -482,192 +359,40 @@ private fun ThemeOptionRow(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
       ) {
-        // Color swatch preview
         Box(
           modifier =
-            Modifier.size(40.dp)
-              .clip(RoundedCornerShape(10.dp))
-              .background(
-                Brush.linearGradient(
-                  colors = listOf(themeSpec.gradientStart, themeSpec.gradientEnd)
-                )
-              )
-              .border(1.dp, themeSpec.colorScheme.primary, RoundedCornerShape(10.dp)),
-          contentAlignment = Alignment.BottomEnd,
+            Modifier.size(42.dp)
+              .clip(RoundedCornerShape(12.dp))
+              .background(MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.72f)),
+          contentAlignment = Alignment.Center,
         ) {
-          Box(
-            modifier =
-              Modifier.padding(4.dp)
-                .size(12.dp)
-                .clip(CircleShape)
-                .background(themeSpec.colorScheme.primary)
+          Icon(
+            imageVector = icon,
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.primary,
+            modifier = Modifier.size(22.dp),
           )
         }
-
         Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-          Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-          ) {
-            Text(
-              text = themeSpec.nameFa,
-              style = MaterialTheme.typography.titleSmall,
-              fontWeight = FontWeight.Bold,
-            )
-            TierBadge(isPro = themeSpec.isPro)
-          }
           Text(
-            text = themeSpec.cardArrangement.titleFa,
-            style = MaterialTheme.typography.labelMedium,
-            color = MaterialTheme.colorScheme.primary,
+            text = title,
+            style = MaterialTheme.typography.titleSmall,
+            fontWeight = FontWeight.Bold,
+            color = MaterialTheme.colorScheme.onSurface,
           )
           Text(
-            text = themeSpec.descriptionFa,
+            text = subtitle,
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
           )
         }
       }
-
       Spacer(modifier = Modifier.width(8.dp))
-      when {
-        isLocked ->
-          Icon(
-            imageVector = Icons.Rounded.Lock,
-            contentDescription = "قفل نسخه PRO",
-            tint = MaterialTheme.colorScheme.secondary,
-          )
-        isSelected ->
-          Icon(
-            imageVector = Icons.Rounded.CheckCircle,
-            contentDescription = "تم فعال",
-            tint = MaterialTheme.colorScheme.primary,
-          )
-        themeSpec.isPro ->
-          Icon(
-            imageVector = Icons.Rounded.Verified,
-            contentDescription = "PRO باز",
-            tint = MaterialTheme.colorScheme.tertiary,
-          )
-      }
+      Icon(
+        imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowLeft,
+        contentDescription = null,
+        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+      )
     }
-  }
-}
-
-@Composable
-private fun FontOptionRow(
-  fontSpec: SabttimeFontSpec,
-  isSelected: Boolean,
-  isLocked: Boolean,
-  cornerRadiusDp: Int,
-  onClick: () -> Unit,
-) {
-  val borderColor =
-    if (isSelected) MaterialTheme.colorScheme.primary
-    else MaterialTheme.colorScheme.outline.copy(alpha = 0.45f)
-
-  Surface(
-    onClick = onClick,
-    shape = RoundedCornerShape((cornerRadiusDp * 0.65f).dp),
-    color =
-      if (isSelected) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f)
-      else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.42f),
-    border = BorderStroke(if (isSelected) 1.6.dp else 0.8.dp, borderColor),
-    modifier = Modifier.fillMaxWidth().testTag("font_option_${fontSpec.id}"),
-  ) {
-    Row(
-      modifier = Modifier.fillMaxWidth().padding(12.dp),
-      verticalAlignment = Alignment.CenterVertically,
-      horizontalArrangement = Arrangement.SpaceBetween,
-    ) {
-      Column(
-        modifier = Modifier.weight(1f),
-        verticalArrangement = Arrangement.spacedBy(3.dp),
-      ) {
-        Row(
-          verticalAlignment = Alignment.CenterVertically,
-          horizontalArrangement = Arrangement.spacedBy(6.dp),
-        ) {
-          Text(
-            text = fontSpec.nameFa,
-            style = MaterialTheme.typography.titleSmall.copy(fontFamily = fontSpec.fontFamily),
-            fontWeight = FontWeight.Bold,
-          )
-          TierBadge(isPro = fontSpec.isPro)
-        }
-        Text(
-          text = "نمونه: ثبتایم ۱۴۰۵ • مدیریت زمان و تقویم شمسی",
-          style = MaterialTheme.typography.bodyMedium.copy(fontFamily = fontSpec.fontFamily),
-          color = MaterialTheme.colorScheme.onSurface,
-        )
-        Text(
-          text = fontSpec.subtitleFa,
-          style = MaterialTheme.typography.labelSmall,
-          color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-      }
-
-      Spacer(modifier = Modifier.width(8.dp))
-      when {
-        isLocked ->
-          Icon(
-            imageVector = Icons.Rounded.Lock,
-            contentDescription = "قفل نسخه PRO",
-            tint = MaterialTheme.colorScheme.secondary,
-          )
-        isSelected ->
-          Icon(
-            imageVector = Icons.Rounded.CheckCircle,
-            contentDescription = "فونت فعال",
-            tint = MaterialTheme.colorScheme.primary,
-          )
-        fontSpec.isPro ->
-          Icon(
-            imageVector = Icons.Rounded.Verified,
-            contentDescription = "PRO باز",
-            tint = MaterialTheme.colorScheme.tertiary,
-          )
-      }
-    }
-  }
-}
-
-@Composable
-private fun TierBadge(isPro: Boolean) {
-  Surface(
-    color =
-      if (isPro) MaterialTheme.colorScheme.secondaryContainer
-      else MaterialTheme.colorScheme.primaryContainer,
-    shape = RoundedCornerShape(50),
-  ) {
-    Text(
-      text = if (isPro) "PRO" else "رایگان",
-      style = MaterialTheme.typography.labelSmall,
-      color =
-        if (isPro) MaterialTheme.colorScheme.onSecondaryContainer
-        else MaterialTheme.colorScheme.onPrimaryContainer,
-      modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp),
-    )
-  }
-}
-
-@Composable
-private fun InfoKeyValueRow(label: String, value: String) {
-  Row(
-    modifier = Modifier.fillMaxWidth().padding(vertical = 2.dp),
-    horizontalArrangement = Arrangement.SpaceBetween,
-    verticalAlignment = Alignment.CenterVertically,
-  ) {
-    Text(
-      text = label,
-      style = MaterialTheme.typography.bodySmall,
-      color = MaterialTheme.colorScheme.onSurfaceVariant,
-    )
-    Spacer(modifier = Modifier.width(8.dp))
-    Text(
-      text = value,
-      style = MaterialTheme.typography.labelLarge,
-      color = MaterialTheme.colorScheme.onSurface,
-    )
   }
 }

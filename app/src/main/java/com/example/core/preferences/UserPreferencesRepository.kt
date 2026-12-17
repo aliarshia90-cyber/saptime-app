@@ -21,14 +21,13 @@ private val Context.sabttimeDataStore: DataStore<Preferences> by
   preferencesDataStore(name = "sabttime_preferences")
 
 enum class DashboardCardId(val id: String, val titleFa: String) {
-  TODAY_INCOME("today_income", "درآمد امروز"),
-  TODAY_WORKED("today_worked", "مجموع ساعات کارکرد امروز"),
-  OVERTIME_HOURS("overtime_hours", "ساعات اضافه‌کاری"),
-  ESTIMATED_MONTHLY_INCOME("estimated_monthly_income", "درآمد تخمینی ماه جاری"),
-  WORKING_DAYS("working_days", "تعداد روزهای کاری"),
-  ATTENDANCE_STATUS("attendance_status", "وضعیت حضور و غیاب"),
-  REGISTERED_LEAVES("registered_leaves", "مرخصی‌های ثبت‌شده"),
-  MONTHLY_FINANCIAL_SUMMARY("monthly_financial_summary", "خلاصه وضعیت مالی ماه");
+  QUICK_WORKLOG("quick_worklog", "ثبت ساعت کاری"),
+  QUICK_CALENDAR("quick_calendar", "تقویم"),
+  QUICK_PRAYER("quick_prayer", "اوقات شرعی"),
+  DAILY_REPORT("daily_report", "گزارش روزانه"),
+  TODAY_WORKED_INCOME("today_worked_income", "درآمد و کارکرد امروز"),
+  MONTHLY_SALARY_SUMMARY("monthly_salary_summary", "حقوق و وضعیت مالی ماه"),
+  ATTENDANCE_AND_LEAVES("attendance_and_leaves", "حضور و غیاب و مرخصی‌ها");
 
   companion object {
     val defaultOrder: List<DashboardCardId> = entries.toList()
@@ -45,6 +44,12 @@ enum class DashboardCardId(val id: String, val titleFa: String) {
 
 data class UserPreferences(
   val isMusicMuted: Boolean = false,
+  val selectedMusicTrackId: String = "music_morning",
+  val customMusicUri: String = "",
+  val customMusicName: String = "",
+  val clickSoundEnabled: Boolean = false,
+  val customClickUri: String = "",
+  val customClickName: String = "",
   val selectedThemeId: String = "emerald_morning",
   val selectedFontId: String = "vazirmatn",
   val dashboardOrder: List<DashboardCardId> = DashboardCardId.defaultOrder,
@@ -59,10 +64,16 @@ data class UserPreferences(
 class UserPreferencesRepository(private val context: Context) {
   private object Keys {
     val MUSIC_MUTED = booleanPreferencesKey("is_music_muted")
+    val MUSIC_TRACK_ID = stringPreferencesKey("music_track_id")
+    val CUSTOM_MUSIC_URI = stringPreferencesKey("custom_music_uri")
+    val CUSTOM_MUSIC_NAME = stringPreferencesKey("custom_music_name")
+    val CLICK_SOUND_ENABLED = booleanPreferencesKey("click_sound_enabled")
+    val CUSTOM_CLICK_URI = stringPreferencesKey("custom_click_uri")
+    val CUSTOM_CLICK_NAME = stringPreferencesKey("custom_click_name")
     val SELECTED_THEME_ID = stringPreferencesKey("selected_theme_id")
     val SELECTED_FONT_ID = stringPreferencesKey("selected_font_id")
-    val DASHBOARD_ORDER = stringPreferencesKey("dashboard_card_order")
-    val HIDDEN_DASHBOARD_CARDS = stringPreferencesKey("hidden_dashboard_cards")
+    val DASHBOARD_ORDER = stringPreferencesKey("dashboard_card_order_v2")
+    val HIDDEN_DASHBOARD_CARDS = stringPreferencesKey("hidden_dashboard_cards_v2")
     val PATTERN_LOCK_HASH = stringPreferencesKey("pattern_lock_hash")
     val MYKET_PRO_VERIFIED = booleanPreferencesKey("myket_pro_verified")
   }
@@ -82,6 +93,12 @@ class UserPreferencesRepository(private val context: Context) {
 
         UserPreferences(
           isMusicMuted = prefs[Keys.MUSIC_MUTED] ?: false,
+          selectedMusicTrackId = prefs[Keys.MUSIC_TRACK_ID] ?: "music_morning",
+          customMusicUri = prefs[Keys.CUSTOM_MUSIC_URI] ?: "",
+          customMusicName = prefs[Keys.CUSTOM_MUSIC_NAME] ?: "",
+          clickSoundEnabled = prefs[Keys.CLICK_SOUND_ENABLED] ?: false,
+          customClickUri = prefs[Keys.CUSTOM_CLICK_URI] ?: "",
+          customClickName = prefs[Keys.CUSTOM_CLICK_NAME] ?: "",
           selectedThemeId = prefs[Keys.SELECTED_THEME_ID] ?: "emerald_morning",
           selectedFontId = prefs[Keys.SELECTED_FONT_ID] ?: "vazirmatn",
           dashboardOrder = DashboardCardId.parseOrder(prefs[Keys.DASHBOARD_ORDER]),
@@ -95,6 +112,43 @@ class UserPreferencesRepository(private val context: Context) {
   suspend fun setMusicMuted(muted: Boolean) {
     withContext(Dispatchers.IO) {
       context.sabttimeDataStore.edit { prefs -> prefs[Keys.MUSIC_MUTED] = muted }
+    }
+  }
+
+  suspend fun setSelectedMusicTrack(trackId: String) {
+    withContext(Dispatchers.IO) {
+      context.sabttimeDataStore.edit { prefs ->
+        prefs[Keys.MUSIC_TRACK_ID] = trackId
+        prefs[Keys.CUSTOM_MUSIC_URI] = ""
+        prefs[Keys.CUSTOM_MUSIC_NAME] = ""
+      }
+    }
+  }
+
+  suspend fun setCustomMusicAudio(uri: String, displayName: String) {
+    withContext(Dispatchers.IO) {
+      context.sabttimeDataStore.edit { prefs ->
+        prefs[Keys.CUSTOM_MUSIC_URI] = uri
+        prefs[Keys.CUSTOM_MUSIC_NAME] = displayName
+      }
+    }
+  }
+
+  suspend fun setClickSoundEnabled(enabled: Boolean) {
+    withContext(Dispatchers.IO) {
+      context.sabttimeDataStore.edit { prefs -> prefs[Keys.CLICK_SOUND_ENABLED] = enabled }
+    }
+  }
+
+  suspend fun setCustomClickAudio(uri: String, displayName: String) {
+    withContext(Dispatchers.IO) {
+      context.sabttimeDataStore.edit { prefs ->
+        prefs[Keys.CUSTOM_CLICK_URI] = uri
+        prefs[Keys.CUSTOM_CLICK_NAME] = displayName
+        if (uri.isNotBlank()) {
+          prefs[Keys.CLICK_SOUND_ENABLED] = true
+        }
+      }
     }
   }
 

@@ -55,10 +55,22 @@ enum class Chart3DStyle(
   val subtitleFa: String,
   val isPro: Boolean,
 ) {
+  FREE_LINE_CHART(
+    id = "line_chart",
+    titleFa = "نمودار خطی",
+    subtitleFa = "روند خطی کارکرد و درآمد روزانه",
+    isPro = false,
+  ),
   ISOMETRIC_BARS(
     id = "isometric_bars",
-    titleFa = "ستون سه‌بعدی ایزومتریک",
-    subtitleFa = "روند روزانه کارکرد در بازه انتخابی",
+    titleFa = "نمودار میله‌ای سه‌بعدی",
+    subtitleFa = "ستون‌های سه‌بعدی کارکرد در بازه انتخابی",
+    isPro = false,
+  ),
+  TILTED_PIE_BREAKDOWN(
+    id = "tilted_pie",
+    titleFa = "نمودار گرد سه‌بعدی",
+    subtitleFa = "سهم حقوق پایه، اضافه‌کاری، مزایا و کسورات",
     isPro = false,
   ),
   MULTI_MONTH_PILLARS(
@@ -77,12 +89,6 @@ enum class Chart3DStyle(
     id = "stacked_overtime",
     titleFa = "ستون انباشته عادی و اضافه‌کاری",
     subtitleFa = "تفکیک سه‌بعدی ساعات موظف و اضافه‌کاری",
-    isPro = true,
-  ),
-  TILTED_PIE_BREAKDOWN(
-    id = "tilted_pie",
-    titleFa = "نمودار دایره‌ای سه‌بعدی مالی",
-    subtitleFa = "سهم حقوق پایه، اضافه‌کاری، مزایا و کسورات",
     isPro = true,
   ),
 }
@@ -168,6 +174,15 @@ fun InteractiveChart3D(
             }
       ) {
         when (style) {
+          Chart3DStyle.FREE_LINE_CHART ->
+            drawInteractiveLineChart(
+              entries = entries,
+              selectedIndex = selectedIndex,
+              lineColor = primary,
+              accentColor = secondary,
+              gridColor = gridColor,
+              highlightColor = highlight,
+            )
           Chart3DStyle.ISOMETRIC_BARS ->
             drawIsometricBars(
               entries = entries,
@@ -385,6 +400,84 @@ private fun DrawScope.draw3DPrism(
       topLeft = Offset(x, topY),
       size = Size(width, height),
       style = Stroke(width = 2.2f),
+    )
+  }
+}
+
+private fun DrawScope.drawInteractiveLineChart(
+  entries: List<Chart3DEntry>,
+  selectedIndex: Int,
+  lineColor: Color,
+  accentColor: Color,
+  gridColor: Color,
+  highlightColor: Color,
+) {
+  val padH = 22.dp.toPx()
+  val topY = 24.dp.toPx()
+  val bottomY = size.height - 20.dp.toPx()
+  val usableW = (size.width - padH * 2).coerceAtLeast(10f)
+
+  for (step in 0..3) {
+    val y = bottomY - (bottomY - topY) * (step / 3f)
+    drawLine(
+      color = gridColor.copy(alpha = if (step == 0) 0.55f else 0.25f),
+      start = Offset(padH, y),
+      end = Offset(size.width - padH, y),
+      strokeWidth = 1f,
+    )
+  }
+
+  val maxVal = max(1f, entries.maxOf { it.primaryValue })
+  val stepX = if (entries.size <= 1) 0f else usableW / (entries.size - 1)
+  val pts =
+    entries.mapIndexed { idx, e ->
+      val x = if (entries.size == 1) padH + usableW / 2f else padH + idx * stepX
+      val y = bottomY - (bottomY - topY) * (e.primaryValue / maxVal).coerceIn(0f, 1f)
+      Offset(x, y)
+    }
+
+  if (pts.size >= 2) {
+    val areaPath =
+      Path().apply {
+        moveTo(pts.first().x, bottomY)
+        pts.forEach { lineTo(it.x, it.y) }
+        lineTo(pts.last().x, bottomY)
+        close()
+      }
+    drawPath(
+      path = areaPath,
+      brush = Brush.verticalGradient(listOf(lineColor.copy(alpha = 0.28f), lineColor.copy(alpha = 0.02f))),
+    )
+    for (i in 0 until pts.lastIndex) {
+      drawLine(
+        color = lineColor,
+        start = pts[i],
+        end = pts[i + 1],
+        strokeWidth = 3.dp.toPx(),
+      )
+    }
+  }
+
+  pts.forEachIndexed { idx, pt ->
+    val isSelected = idx == selectedIndex
+    if (isSelected) {
+      drawLine(
+        color = accentColor.copy(alpha = 0.35f),
+        start = Offset(pt.x, topY),
+        end = Offset(pt.x, bottomY),
+        strokeWidth = 1.5.dp.toPx(),
+      )
+      drawCircle(color = accentColor.copy(alpha = 0.25f), radius = 11.dp.toPx(), center = pt)
+    }
+    drawCircle(
+      color = if (isSelected) accentColor else lineColor,
+      radius = if (isSelected) 6.dp.toPx() else 4.dp.toPx(),
+      center = pt,
+    )
+    drawCircle(
+      color = if (isSelected) Color.White else highlightColor.copy(alpha = 0.15f),
+      radius = if (isSelected) 2.5.dp.toPx() else 1.5.dp.toPx(),
+      center = pt,
     )
   }
 }

@@ -35,6 +35,7 @@ data class PayrollBreakdown(
   val housingAllowance: BigDecimal,
   val foodAllowance: BigDecimal,
   val childAllowance: BigDecimal,
+  val maritalAllowance: BigDecimal,
   val subsidies: BigDecimal,
   val shiftAllowance: BigDecimal,
   val bonus: BigDecimal,
@@ -95,7 +96,12 @@ object PayrollCalculator {
         baseSalary.divide(standardHours, MC)
       }
 
-    val overtimeHourlyRate = normalHourlyRate.multiply(overtimeMultiplier, MC)
+    val overtimeHourlyRate =
+      if (config.useCustomOvertimeRate) {
+        parseDecimal(config.customOvertimeRateRial)
+      } else {
+        normalHourlyRate.multiply(overtimeMultiplier, MC)
+      }
 
     val metricsList: List<DailyAttendanceMetrics> =
       monthAttendance.map { rec ->
@@ -151,6 +157,7 @@ object PayrollCalculator {
     val housing = parseDecimal(config.housingAllowance)
     val food = parseDecimal(config.foodAllowance)
     val child = parseDecimal(config.childAllowance)
+    val marital = parseDecimal(config.maritalAllowance)
     val subsidies = parseDecimal(config.subsidies)
     val shiftAllowance = parseDecimal(config.shiftAllowance)
     val bonus = parseDecimal(config.bonus)
@@ -171,6 +178,7 @@ object PayrollCalculator {
         .add(housing, MC)
         .add(food, MC)
         .add(child, MC)
+        .add(marital, MC)
         .add(subsidies, MC)
         .add(shiftAllowance, MC)
         .add(bonus, MC)
@@ -247,6 +255,7 @@ object PayrollCalculator {
       housingAllowance = housing,
       foodAllowance = food,
       childAllowance = child,
+      maritalAllowance = marital,
       subsidies = subsidies,
       shiftAllowance = shiftAllowance,
       bonus = bonus,

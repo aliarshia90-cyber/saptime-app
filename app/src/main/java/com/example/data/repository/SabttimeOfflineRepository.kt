@@ -82,9 +82,25 @@ class SabttimeOfflineRepository(private val db: SabttimeDatabase) {
     year: Int,
     month: Int,
   ): MonthlySalaryConfigEntity {
-    return salaryDao.getMonthConfig(monthKey)
-      ?: MonthlySalaryConfigEntity(monthKey = monthKey, jalaliYear = year, jalaliMonth = month)
-        .also { salaryDao.upsertMonthConfig(it) }
+    salaryDao.getMonthConfig(monthKey)?.let { return it }
+    val template = salaryDao.getLatestMonthConfig()
+    val created =
+      if (template != null) {
+        template.copy(
+          monthKey = monthKey,
+          jalaliYear = year,
+          jalaliMonth = month,
+          manualOvertimeOverrideRial = "",
+          bonus = "0",
+          eidBonus = "0",
+          missionAllowance = "0",
+          updatedAt = System.currentTimeMillis(),
+        )
+      } else {
+        MonthlySalaryConfigEntity(monthKey = monthKey, jalaliYear = year, jalaliMonth = month)
+      }
+    salaryDao.upsertMonthConfig(created)
+    return created
   }
 
   suspend fun saveSalaryConfig(config: MonthlySalaryConfigEntity) =
