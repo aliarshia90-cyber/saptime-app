@@ -262,4 +262,80 @@ class SabttimeUnitTest {
     assertTrue(res is MyketPurchaseResult.Error)
     assertEquals(MyketBillingError.SIGNATURE_INVALID, (res as MyketPurchaseResult.Error).code)
   }
+
+  @Test
+  fun dayNightOverride_flipsThemeLightDarkWhileKeepingLayout() {
+    val lightDefault = SabttimeThemes.findById("emerald_morning")
+    val forcedDark = com.example.ui.theme.resolveEffectiveTheme(
+      lightDefault,
+      com.example.ui.theme.NightModeOverride.DARK,
+    )
+    assertTrue(forcedDark.isDark)
+    assertEquals(lightDefault.cardArrangement, forcedDark.cardArrangement)
+
+    val telegramDark = SabttimeThemes.findById("midnight_turquoise")
+    val forcedLight = com.example.ui.theme.resolveEffectiveTheme(
+      telegramDark,
+      com.example.ui.theme.NightModeOverride.LIGHT,
+    )
+    assertFalse(forcedLight.isDark)
+    assertEquals(telegramDark.cardArrangement, forcedLight.cardArrangement)
+  }
+
+  @Test
+  fun supervisorCalculatorAndPasswordVerification_workAccurately() {
+    val member =
+      com.example.data.local.entity.TeamMemberEntity(
+        id = 10L,
+        fullName = "علی رضایی",
+        roleTitle = "برنامه‌نویس",
+        baseSalaryRial = "100000000",
+        housingAllowanceRial = "9000000",
+        foodAllowanceRial = "14000000",
+        bonusRial = "5000000",
+        ratingPoints = 90,
+      )
+    val records =
+      listOf(
+        com.example.data.local.entity.MemberAttendanceEntity(
+          id = 1L,
+          memberId = 10L,
+          dateKey = "1405-09-25",
+          jalaliYear = 1405,
+          jalaliMonth = 9,
+          jalaliDay = 25,
+          checkInMinute = 8 * 60,
+          checkOutMinute = 17 * 60,
+          status = com.example.data.local.entity.MemberRecordStatus.PRESENT.name,
+          bonusRial = "2000000",
+        ),
+        com.example.data.local.entity.MemberAttendanceEntity(
+          id = 2L,
+          memberId = 10L,
+          dateKey = "1405-09-26",
+          jalaliYear = 1405,
+          jalaliMonth = 9,
+          jalaliDay = 26,
+          status = com.example.data.local.entity.MemberRecordStatus.LEAVE_HOURLY.name,
+          leaveHours = 2.5,
+        ),
+      )
+    val stats =
+      com.example.feature.supervisor.SupervisorCalculator.computeStats(
+        member = member,
+        records = records,
+        specialDates = emptyList(),
+        year = 1405,
+        month = 9,
+        todayDateKey = "1405-09-25",
+      )
+    assertEquals(540, stats.workedMinutesMonth)
+    assertEquals(2.5, stats.leaveHoursTotal, 0.01)
+    assertEquals(0, stats.totalBenefitsRial.compareTo(BigDecimal("30000000")))
+    assertEquals(0, stats.estimatedCompensationRial.compareTo(BigDecimal("130000000")))
+
+    val hash = UserPreferencesRepository.sha256("sup:1234")
+    assertTrue(UserPreferencesRepository.verifySupervisorPassword("1234", hash))
+    assertFalse(UserPreferencesRepository.verifySupervisorPassword("9999", hash))
+  }
 }

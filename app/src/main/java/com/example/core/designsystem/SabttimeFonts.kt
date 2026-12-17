@@ -14,160 +14,177 @@ data class SabttimeFontSpec(
   val subtitleFa: String,
   val isPro: Boolean,
   val fontFamily: FontFamily,
+  val scaleFactor: Float = 1.0f,
 )
+
+private fun bundledFamily(resId: Int): FontFamily =
+  FontFamily(
+    Font(resId, FontWeight.Normal),
+    Font(resId, FontWeight.Medium),
+    Font(resId, FontWeight.SemiBold),
+    Font(resId, FontWeight.Bold),
+  )
 
 object SabttimeFonts {
   val all: List<SabttimeFontSpec> =
     listOf(
-      // --- 3 FREE FONTS (Default: Vazir) ---
+      // --- 3 FREE FONTS (Default: Vazir, plus unmistakably distinct Display & Classic Serif) ---
       SabttimeFontSpec(
         id = "vazirmatn",
         nameFa = "وزیر (پیش‌فرض)",
-        subtitleFa = "استاندارد، شفاف و بهینه برای اعداد و متون فارسی",
+        subtitleFa = "استاندارد مدرن، متعادل و خوانا برای اعداد و متون فارسی",
         isPro = false,
-        fontFamily = FontFamily(Font(R.font.vazirmatn, FontWeight.Normal)),
+        fontFamily = bundledFamily(R.font.vazirmatn),
+        scaleFactor = 1.0f,
       ),
-      SabttimeFontSpec(
-        id = "noto_sans_arabic",
-        nameFa = "نوتو سنس فارسی",
-        subtitleFa = "ساده، اداری و خوش‌خوان در جدول و فیش حقوقی",
-        isPro = false,
-        fontFamily = FontFamily(Font(R.font.noto_sans_arabic, FontWeight.Normal)),
-      ),
-      SabttimeFontSpec(
-        id = "noto_naskh_arabic",
-        nameFa = "نوتو نسخ",
-        subtitleFa = "تحریری متوازن برای تقویم و گزارش‌های متنی",
-        isPro = false,
-        fontFamily = FontFamily(Font(R.font.noto_naskh_arabic, FontWeight.Normal)),
-      ),
-
-      // --- 5 PRO FONTS (Open-source equivalents to classic Persian display/UI styles) ---
       SabttimeFontSpec(
         id = "lalezar",
         nameFa = "لاله‌زار نمایشی",
-        subtitleFa = "پرقدرت و گرافیکی مناسب تیترها و اعداد درشت",
-        isPro = true,
-        fontFamily = FontFamily(Font(R.font.lalezar, FontWeight.Normal)),
+        subtitleFa = "فونت ضخیم و گرافیکی با تغییر بسیار محسوس در تیترها و اعداد",
+        isPro = false,
+        fontFamily = bundledFamily(R.font.lalezar),
+        scaleFactor = 1.06f,
       ),
+      SabttimeFontSpec(
+        id = "markazi_text",
+        nameFa = "مرکزی کلاسیک",
+        subtitleFa = "قلم تحریری اصیل با کنتراست بالا و اعداد سنتی متمایز",
+        isPro = false,
+        fontFamily = bundledFamily(R.font.markazi_text),
+        scaleFactor = 1.08f,
+      ),
+
+      // --- 5 PRO FONTS (Iranian UI/Editorial equivalents) ---
       SabttimeFontSpec(
         id = "ibm_plex_sans_arabic",
         nameFa = "پلکس مدرن (هم‌سبک فدرا)",
         subtitleFa = "مهندسی، دقیق و بسیار تمیز در داشبوردهای مالی",
         isPro = true,
-        fontFamily = FontFamily(Font(R.font.ibm_plex_sans_arabic, FontWeight.Normal)),
+        fontFamily = bundledFamily(R.font.ibm_plex_sans_arabic),
+        scaleFactor = 1.0f,
       ),
       SabttimeFontSpec(
         id = "readex_pro",
         nameFa = "ریدکس پرو (هم‌سبک یکان مدرن)",
         subtitleFa = "هندسی، روان و چشم‌نواز در صفحات موبایل",
         isPro = true,
-        fontFamily = FontFamily(Font(R.font.readex_pro, FontWeight.Normal)),
+        fontFamily = bundledFamily(R.font.readex_pro),
+        scaleFactor = 1.0f,
       ),
       SabttimeFontSpec(
         id = "cairo",
         nameFa = "قاهره (هم‌سبک ایران‌سنس)",
         subtitleFa = "مدرن، خوانا و پرانرژی برای کارت‌ها و نمودارها",
         isPro = true,
-        fontFamily = FontFamily(Font(R.font.cairo, FontWeight.Normal)),
+        fontFamily = bundledFamily(R.font.cairo),
+        scaleFactor = 1.0f,
+      ),
+      SabttimeFontSpec(
+        id = "noto_sans_arabic",
+        nameFa = "نوتو مدرن اداری",
+        subtitleFa = "ساختار رسمی، مرتب و شفاف برای فیش و گزارش",
+        isPro = true,
+        fontFamily = bundledFamily(R.font.noto_sans_arabic),
+        scaleFactor = 1.0f,
       ),
       SabttimeFontSpec(
         id = "amiri",
-        nameFa = "امیری کلاسیک",
+        nameFa = "امیری خوشنویسی",
         subtitleFa = "الهام‌گرفته از خوشنویسی اصیل نسخ ایرانی",
         isPro = true,
-        fontFamily = FontFamily(Font(R.font.amiri, FontWeight.Normal)),
+        fontFamily = bundledFamily(R.font.amiri),
+        scaleFactor = 1.05f,
       ),
     )
 
   fun findById(id: String): SabttimeFontSpec =
     all.firstOrNull { it.id == id } ?: all.first()
 
-  fun createTypography(fontFamily: FontFamily): Typography =
+  fun createTypography(fontFamily: FontFamily, scaleFactor: Float = 1.0f): Typography =
     Typography(
       displayLarge =
         TextStyle(
           fontFamily = fontFamily,
           fontWeight = FontWeight.Bold,
-          fontSize = 34.sp,
-          lineHeight = 44.sp,
+          fontSize = (34f * scaleFactor).sp,
+          lineHeight = (44f * scaleFactor).sp,
         ),
       headlineMedium =
         TextStyle(
           fontFamily = fontFamily,
           fontWeight = FontWeight.Bold,
-          fontSize = 24.sp,
-          lineHeight = 34.sp,
+          fontSize = (24f * scaleFactor).sp,
+          lineHeight = (34f * scaleFactor).sp,
         ),
       headlineSmall =
         TextStyle(
           fontFamily = fontFamily,
           fontWeight = FontWeight.SemiBold,
-          fontSize = 20.sp,
-          lineHeight = 28.sp,
+          fontSize = (20f * scaleFactor).sp,
+          lineHeight = (28f * scaleFactor).sp,
         ),
       titleLarge =
         TextStyle(
           fontFamily = fontFamily,
           fontWeight = FontWeight.Bold,
-          fontSize = 19.sp,
-          lineHeight = 26.sp,
+          fontSize = (19f * scaleFactor).sp,
+          lineHeight = (26f * scaleFactor).sp,
         ),
       titleMedium =
         TextStyle(
           fontFamily = fontFamily,
           fontWeight = FontWeight.SemiBold,
-          fontSize = 16.sp,
-          lineHeight = 24.sp,
+          fontSize = (16f * scaleFactor).sp,
+          lineHeight = (24f * scaleFactor).sp,
         ),
       titleSmall =
         TextStyle(
           fontFamily = fontFamily,
           fontWeight = FontWeight.Medium,
-          fontSize = 14.sp,
-          lineHeight = 20.sp,
+          fontSize = (14f * scaleFactor).sp,
+          lineHeight = (20f * scaleFactor).sp,
         ),
       bodyLarge =
         TextStyle(
           fontFamily = fontFamily,
           fontWeight = FontWeight.Normal,
-          fontSize = 15.sp,
-          lineHeight = 24.sp,
+          fontSize = (15f * scaleFactor).sp,
+          lineHeight = (24f * scaleFactor).sp,
         ),
       bodyMedium =
         TextStyle(
           fontFamily = fontFamily,
           fontWeight = FontWeight.Normal,
-          fontSize = 14.sp,
-          lineHeight = 21.sp,
+          fontSize = (14f * scaleFactor).sp,
+          lineHeight = (21f * scaleFactor).sp,
         ),
       bodySmall =
         TextStyle(
           fontFamily = fontFamily,
           fontWeight = FontWeight.Normal,
-          fontSize = 12.sp,
-          lineHeight = 18.sp,
+          fontSize = (12f * scaleFactor).sp,
+          lineHeight = (18f * scaleFactor).sp,
         ),
       labelLarge =
         TextStyle(
           fontFamily = fontFamily,
           fontWeight = FontWeight.SemiBold,
-          fontSize = 13.sp,
-          lineHeight = 18.sp,
+          fontSize = (13f * scaleFactor).sp,
+          lineHeight = (18f * scaleFactor).sp,
         ),
       labelMedium =
         TextStyle(
           fontFamily = fontFamily,
           fontWeight = FontWeight.Medium,
-          fontSize = 11.sp,
-          lineHeight = 16.sp,
+          fontSize = (11f * scaleFactor).sp,
+          lineHeight = (16f * scaleFactor).sp,
         ),
       labelSmall =
         TextStyle(
           fontFamily = fontFamily,
           fontWeight = FontWeight.Medium,
-          fontSize = 10.sp,
-          lineHeight = 14.sp,
+          fontSize = (10f * scaleFactor).sp,
+          lineHeight = (14f * scaleFactor).sp,
         ),
     )
 }

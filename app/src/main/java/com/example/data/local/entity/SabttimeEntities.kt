@@ -158,3 +158,65 @@ data class PrayerSettingsEntity(
   val customWakeupAudioUri: String = "",
   val customWakeupAudioName: String = "",
 )
+
+enum class MemberRecordStatus(val titleFa: String) {
+  PRESENT("حاضر"),
+  ABSENT("غیبت"),
+  LEAVE_DAILY("مرخصی روزانه"),
+  LEAVE_HOURLY("مرخصی ساعتی"),
+}
+
+@Entity(tableName = "team_members")
+data class TeamMemberEntity(
+  @PrimaryKey(autoGenerate = true) val id: Long = 0,
+  val fullName: String,
+  val degree: String = "",
+  val roleTitle: String = "",
+  val age: Int = 28,
+  val baseSalaryRial: String = "120000000",
+  val housingAllowanceRial: String = "9000000",
+  val foodAllowanceRial: String = "14000000",
+  val childAllowanceRial: String = "0",
+  val maritalAllowanceRial: String = "0",
+  val overtimeHourlyRateRial: String = "700000",
+  val bonusRial: String = "0",
+  val otherBenefitsRial: String = "0",
+  val defaultCheckInMinute: Int = 8 * 60,
+  val defaultCheckOutMinute: Int = 16 * 60,
+  val ratingPoints: Int = 80,
+  val ratingNote: String = "",
+  val createdAt: Long = System.currentTimeMillis(),
+  val updatedAt: Long = System.currentTimeMillis(),
+)
+
+@Entity(tableName = "member_attendance_records")
+data class MemberAttendanceEntity(
+  @PrimaryKey(autoGenerate = true) val id: Long = 0,
+  val memberId: Long,
+  val dateKey: String,
+  val jalaliYear: Int,
+  val jalaliMonth: Int,
+  val jalaliDay: Int,
+  val checkInMinute: Int? = null,
+  val checkOutMinute: Int? = null,
+  val status: String = MemberRecordStatus.PRESENT.name,
+  val leaveHours: Double = 0.0,
+  val leaveDays: Double = 0.0,
+  val bonusRial: String = "0",
+  val note: String = "",
+  val updatedAt: Long = System.currentTimeMillis(),
+)
+
+@Entity(tableName = "member_special_dates")
+data class MemberSpecialDateEntity(
+  @PrimaryKey(autoGenerate = true) val id: Long = 0,
+  val memberId: Long,
+  val dateKey: String,
+  val jalaliYear: Int,
+  val jalaliMonth: Int,
+  val jalaliDay: Int,
+  val title: String,
+  val note: String = "",
+  val createdAt: Long = System.currentTimeMillis(),
+)
+

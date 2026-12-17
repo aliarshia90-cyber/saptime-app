@@ -20,6 +20,9 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.VolumeOff
 import androidx.compose.material.icons.automirrored.rounded.VolumeUp
+import androidx.compose.material.icons.rounded.DarkMode
+import androidx.compose.material.icons.rounded.LightMode
+import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -59,6 +62,8 @@ fun SabttimeTopBar(
   isProUnlocked: Boolean,
   isMusicMuted: Boolean,
   onToggleMusicMute: () -> Unit,
+  isNightMode: Boolean,
+  onToggleDayNight: () -> Unit,
   modifier: Modifier = Modifier,
 ) {
   val theme = LocalSabttimeTheme.current
@@ -189,6 +194,26 @@ fun SabttimeTopBar(
             }
 
             IconButton(
+              onClick = onToggleDayNight,
+              modifier = Modifier.testTag("top_day_night_toggle_button"),
+              colors =
+                IconButtonDefaults.iconButtonColors(
+                  containerColor =
+                    if (isNightMode) MaterialTheme.colorScheme.secondaryContainer
+                    else MaterialTheme.colorScheme.surfaceVariant,
+                  contentColor =
+                    if (isNightMode) MaterialTheme.colorScheme.onSecondaryContainer
+                    else MaterialTheme.colorScheme.onSurfaceVariant,
+                ),
+            ) {
+              Icon(
+                imageVector = if (isNightMode) Icons.Rounded.LightMode else Icons.Rounded.DarkMode,
+                contentDescription = if (isNightMode) "تغییر به حالت روز" else "تغییر به حالت شب",
+                modifier = Modifier.size(20.dp),
+              )
+            }
+
+            IconButton(
               onClick = onToggleMusicMute,
               modifier = Modifier.testTag("top_music_toggle_button"),
               colors =
@@ -224,6 +249,7 @@ fun SabttimeTopBar(
 @Composable
 fun SabttimeBottomBar(
   currentDestination: SabttimeDestination,
+  isProUnlocked: Boolean,
   onNavigate: (SabttimeDestination) -> Unit,
   modifier: Modifier = Modifier,
 ) {
@@ -239,7 +265,7 @@ fun SabttimeBottomBar(
         modifier
           .fillMaxWidth()
           .navigationBarsPadding()
-          .padding(horizontal = 12.dp, vertical = 8.dp)
+          .padding(horizontal = 8.dp, vertical = 8.dp)
     ) {
       Surface(
         shape = RoundedCornerShape(26.dp),
@@ -252,7 +278,7 @@ fun SabttimeBottomBar(
           tonalElevation = 0.dp,
           windowInsets = WindowInsets(0, 0, 0, 0),
         ) {
-          SabttimeNavItems(currentDestination, onNavigate)
+          SabttimeNavItems(currentDestination, onNavigate, isProUnlocked)
         }
       }
     }
@@ -267,7 +293,7 @@ fun SabttimeBottomBar(
         tonalElevation = if (isBrutalist) 0.dp else 4.dp,
         windowInsets = WindowInsets.navigationBars,
       ) {
-        SabttimeNavItems(currentDestination, onNavigate)
+        SabttimeNavItems(currentDestination, onNavigate, isProUnlocked)
       }
     }
   }
@@ -277,24 +303,36 @@ fun SabttimeBottomBar(
 private fun androidx.compose.foundation.layout.RowScope.SabttimeNavItems(
   currentDestination: SabttimeDestination,
   onNavigate: (SabttimeDestination) -> Unit,
+  isProUnlocked: Boolean,
 ) {
   SabttimeDestination.entries.forEach { destination ->
     val selected = currentDestination == destination
+    val showProLock = destination == SabttimeDestination.SUPERVISOR && !isProUnlocked
     NavigationBarItem(
       selected = selected,
       onClick = { onNavigate(destination) },
       modifier = Modifier.testTag("nav_${destination.route}"),
       icon = {
-        Icon(
-          imageVector = if (selected) destination.selectedIcon else destination.unselectedIcon,
-          contentDescription = destination.labelFa,
-          modifier = Modifier.size(21.dp),
-        )
+        Box(contentAlignment = Alignment.TopStart) {
+          Icon(
+            imageVector = if (selected) destination.selectedIcon else destination.unselectedIcon,
+            contentDescription = destination.labelFa,
+            modifier = Modifier.size(19.dp),
+          )
+          if (showProLock) {
+            Icon(
+              imageVector = Icons.Rounded.Lock,
+              contentDescription = "نیازمند نسخه PRO",
+              tint = MaterialTheme.colorScheme.secondary,
+              modifier = Modifier.size(10.dp),
+            )
+          }
+        }
       },
       label = {
         Text(
           text = destination.labelFa,
-          style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
+          style = MaterialTheme.typography.labelSmall.copy(fontSize = 8.5.sp),
           maxLines = 1,
           softWrap = false,
           overflow = TextOverflow.Ellipsis,

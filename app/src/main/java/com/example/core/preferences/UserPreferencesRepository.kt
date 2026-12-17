@@ -42,6 +42,28 @@ enum class DashboardCardId(val id: String, val titleFa: String) {
   }
 }
 
+enum class SupervisorCardLayout(val id: String, val titleFa: String) {
+  DETAILED("DETAILED", "کارت‌های کامل با جزئیات"),
+  COMPACT_GRID("COMPACT_GRID", "نمای فشرده دوتایی"),
+  TABLE_STRIP("TABLE_STRIP", "ردیف جدولی منظم");
+
+  companion object {
+    fun fromId(raw: String?): SupervisorCardLayout =
+      entries.firstOrNull { it.id == raw } ?: DETAILED
+  }
+}
+
+enum class SupervisorChartLayout(val id: String, val titleFa: String) {
+  COMBINED_3D("COMBINED_3D", "ترکیبی سه‌بعدی کامل"),
+  BAR_RANKING("BAR_RANKING", "میله‌ای رتبه‌بندی اعضا"),
+  COMPARISON_SPLIT("COMPARISON_SPLIT", "مقایسه امتیاز و کارکرد");
+
+  companion object {
+    fun fromId(raw: String?): SupervisorChartLayout =
+      entries.firstOrNull { it.id == raw } ?: COMBINED_3D
+  }
+}
+
 data class UserPreferences(
   val isMusicMuted: Boolean = false,
   val selectedMusicTrackId: String = "music_morning",
@@ -51,14 +73,25 @@ data class UserPreferences(
   val customClickUri: String = "",
   val customClickName: String = "",
   val selectedThemeId: String = "emerald_morning",
+  val nightModeOverride: String = "auto",
   val selectedFontId: String = "vazirmatn",
   val dashboardOrder: List<DashboardCardId> = DashboardCardId.defaultOrder,
   val hiddenDashboardCards: Set<DashboardCardId> = emptySet(),
   val patternLockHash: String = "",
   val isMyketProVerified: Boolean = false,
+  // Supervisor preferences
+  val supervisorName: String = "",
+  val supervisorPasswordHash: String = "",
+  val supervisorCardLayout: SupervisorCardLayout = SupervisorCardLayout.DETAILED,
+  val supervisorChartLayout: SupervisorChartLayout = SupervisorChartLayout.COMBINED_3D,
+  val supervisorChartsEnabled: Boolean = true,
+  val supervisorReportsEnabled: Boolean = true,
 ) {
   val isPatternLockEnabled: Boolean
     get() = patternLockHash.isNotBlank()
+
+  val isSupervisorPasswordEnabled: Boolean
+    get() = supervisorPasswordHash.isNotBlank()
 }
 
 class UserPreferencesRepository(private val context: Context) {
@@ -71,11 +104,18 @@ class UserPreferencesRepository(private val context: Context) {
     val CUSTOM_CLICK_URI = stringPreferencesKey("custom_click_uri")
     val CUSTOM_CLICK_NAME = stringPreferencesKey("custom_click_name")
     val SELECTED_THEME_ID = stringPreferencesKey("selected_theme_id")
+    val NIGHT_MODE_OVERRIDE = stringPreferencesKey("night_mode_override")
     val SELECTED_FONT_ID = stringPreferencesKey("selected_font_id")
     val DASHBOARD_ORDER = stringPreferencesKey("dashboard_card_order_v2")
     val HIDDEN_DASHBOARD_CARDS = stringPreferencesKey("hidden_dashboard_cards_v2")
     val PATTERN_LOCK_HASH = stringPreferencesKey("pattern_lock_hash")
     val MYKET_PRO_VERIFIED = booleanPreferencesKey("myket_pro_verified")
+    val SUPERVISOR_NAME = stringPreferencesKey("supervisor_name")
+    val SUPERVISOR_PASSWORD_HASH = stringPreferencesKey("supervisor_password_hash")
+    val SUPERVISOR_CARD_LAYOUT = stringPreferencesKey("supervisor_card_layout")
+    val SUPERVISOR_CHART_LAYOUT = stringPreferencesKey("supervisor_chart_layout")
+    val SUPERVISOR_CHARTS_ENABLED = booleanPreferencesKey("supervisor_charts_enabled")
+    val SUPERVISOR_REPORTS_ENABLED = booleanPreferencesKey("supervisor_reports_enabled")
   }
 
   val userPreferencesFlow: Flow<UserPreferences> =
@@ -100,11 +140,18 @@ class UserPreferencesRepository(private val context: Context) {
           customClickUri = prefs[Keys.CUSTOM_CLICK_URI] ?: "",
           customClickName = prefs[Keys.CUSTOM_CLICK_NAME] ?: "",
           selectedThemeId = prefs[Keys.SELECTED_THEME_ID] ?: "emerald_morning",
+          nightModeOverride = prefs[Keys.NIGHT_MODE_OVERRIDE] ?: "auto",
           selectedFontId = prefs[Keys.SELECTED_FONT_ID] ?: "vazirmatn",
           dashboardOrder = DashboardCardId.parseOrder(prefs[Keys.DASHBOARD_ORDER]),
           hiddenDashboardCards = hiddenSet,
           patternLockHash = prefs[Keys.PATTERN_LOCK_HASH] ?: "",
           isMyketProVerified = prefs[Keys.MYKET_PRO_VERIFIED] ?: false,
+          supervisorName = prefs[Keys.SUPERVISOR_NAME] ?: "",
+          supervisorPasswordHash = prefs[Keys.SUPERVISOR_PASSWORD_HASH] ?: "",
+          supervisorCardLayout = SupervisorCardLayout.fromId(prefs[Keys.SUPERVISOR_CARD_LAYOUT]),
+          supervisorChartLayout = SupervisorChartLayout.fromId(prefs[Keys.SUPERVISOR_CHART_LAYOUT]),
+          supervisorChartsEnabled = prefs[Keys.SUPERVISOR_CHARTS_ENABLED] ?: true,
+          supervisorReportsEnabled = prefs[Keys.SUPERVISOR_REPORTS_ENABLED] ?: true,
         )
       }
       .flowOn(Dispatchers.IO)
@@ -154,7 +201,16 @@ class UserPreferencesRepository(private val context: Context) {
 
   suspend fun setSelectedThemeId(themeId: String) {
     withContext(Dispatchers.IO) {
-      context.sabttimeDataStore.edit { prefs -> prefs[Keys.SELECTED_THEME_ID] = themeId }
+      context.sabttimeDataStore.edit { prefs ->
+        prefs[Keys.SELECTED_THEME_ID] = themeId
+        prefs[Keys.NIGHT_MODE_OVERRIDE] = "auto"
+      }
+    }
+  }
+
+  suspend fun setNightModeOverride(modeKey: String) {
+    withContext(Dispatchers.IO) {
+      context.sabttimeDataStore.edit { prefs -> prefs[Keys.NIGHT_MODE_OVERRIDE] = modeKey }
     }
   }
 
@@ -189,6 +245,43 @@ class UserPreferencesRepository(private val context: Context) {
     }
   }
 
+  suspend fun setSupervisorName(name: String) {
+    withContext(Dispatchers.IO) {
+      context.sabttimeDataStore.edit { prefs -> prefs[Keys.SUPERVISOR_NAME] = name.trim() }
+    }
+  }
+
+  suspend fun setSupervisorPassword(password: String) {
+    withContext(Dispatchers.IO) {
+      val hash = if (password.isBlank()) "" else sha256("sup:$password")
+      context.sabttimeDataStore.edit { prefs -> prefs[Keys.SUPERVISOR_PASSWORD_HASH] = hash }
+    }
+  }
+
+  suspend fun setSupervisorCardLayout(layout: SupervisorCardLayout) {
+    withContext(Dispatchers.IO) {
+      context.sabttimeDataStore.edit { prefs -> prefs[Keys.SUPERVISOR_CARD_LAYOUT] = layout.id }
+    }
+  }
+
+  suspend fun setSupervisorChartLayout(layout: SupervisorChartLayout) {
+    withContext(Dispatchers.IO) {
+      context.sabttimeDataStore.edit { prefs -> prefs[Keys.SUPERVISOR_CHART_LAYOUT] = layout.id }
+    }
+  }
+
+  suspend fun setSupervisorChartsEnabled(enabled: Boolean) {
+    withContext(Dispatchers.IO) {
+      context.sabttimeDataStore.edit { prefs -> prefs[Keys.SUPERVISOR_CHARTS_ENABLED] = enabled }
+    }
+  }
+
+  suspend fun setSupervisorReportsEnabled(enabled: Boolean) {
+    withContext(Dispatchers.IO) {
+      context.sabttimeDataStore.edit { prefs -> prefs[Keys.SUPERVISOR_REPORTS_ENABLED] = enabled }
+    }
+  }
+
   companion object {
     fun sha256(input: String): String {
       val bytes = MessageDigest.getInstance("SHA-256").digest(input.toByteArray(Charsets.UTF_8))
@@ -198,6 +291,12 @@ class UserPreferencesRepository(private val context: Context) {
     fun verifyPattern(nodes: List<Int>, storedHash: String): Boolean {
       if (storedHash.isBlank() || nodes.size < 4) return false
       return sha256(nodes.joinToString("-")) == storedHash
+    }
+
+    fun verifySupervisorPassword(password: String, storedHash: String): Boolean {
+      if (storedHash.isBlank()) return true
+      if (password.isBlank()) return false
+      return sha256("sup:$password") == storedHash
     }
   }
 }

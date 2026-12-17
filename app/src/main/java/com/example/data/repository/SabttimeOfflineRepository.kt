@@ -118,4 +118,42 @@ class SabttimeOfflineRepository(private val db: SabttimeDatabase) {
 
   suspend fun savePrayerSettings(settings: PrayerSettingsEntity) =
     prayerDao.upsertSettings(settings)
+
+  // --- Supervisor Module ---
+  private val supervisorDao = db.supervisorDao()
+
+  val allTeamMembers: Flow<List<com.example.data.local.entity.TeamMemberEntity>> =
+    supervisorDao.observeAllMembers()
+  val allMemberAttendance: Flow<List<com.example.data.local.entity.MemberAttendanceEntity>> =
+    supervisorDao.observeAllMemberRecords()
+  val allMemberSpecialDates: Flow<List<com.example.data.local.entity.MemberSpecialDateEntity>> =
+    supervisorDao.observeAllSpecialDates()
+
+  suspend fun saveTeamMember(member: com.example.data.local.entity.TeamMemberEntity): Long =
+    supervisorDao.upsertMember(member)
+
+  suspend fun deleteTeamMember(memberId: Long) {
+    supervisorDao.deleteRecordsForMember(memberId)
+    supervisorDao.deleteSpecialDatesForMember(memberId)
+    supervisorDao.deleteMember(memberId)
+  }
+
+  suspend fun getMemberRecordForDate(
+    memberId: Long,
+    dateKey: String,
+  ): com.example.data.local.entity.MemberAttendanceEntity? =
+    supervisorDao.getMemberRecordForDate(memberId, dateKey)
+
+  suspend fun saveMemberAttendance(record: com.example.data.local.entity.MemberAttendanceEntity): Long =
+    supervisorDao.upsertMemberRecord(record)
+
+  suspend fun deleteMemberAttendance(recordId: Long) =
+    supervisorDao.deleteMemberRecord(recordId)
+
+  suspend fun addMemberSpecialDate(item: com.example.data.local.entity.MemberSpecialDateEntity): Long =
+    supervisorDao.insertSpecialDate(item)
+
+  suspend fun deleteMemberSpecialDate(itemId: Long) =
+    supervisorDao.deleteSpecialDate(itemId)
 }
+

@@ -7,12 +7,14 @@ import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.outlined.Payments
 import androidx.compose.material.icons.outlined.Schedule
 import androidx.compose.material.icons.outlined.Settings
+import androidx.compose.material.icons.outlined.SupervisorAccount
 import androidx.compose.material.icons.rounded.Analytics
 import androidx.compose.material.icons.rounded.CalendarMonth
 import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.Payments
 import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material.icons.rounded.SupervisorAccount
 import androidx.compose.ui.graphics.vector.ImageVector
 
 enum class SabttimeDestination(
@@ -55,6 +57,13 @@ enum class SabttimeDestination(
     labelFa = "گزارش‌ها",
     selectedIcon = Icons.Rounded.Analytics,
     unselectedIcon = Icons.Outlined.Analytics,
+    isCompletedModule = true,
+  ),
+  SUPERVISOR(
+    route = "supervisor",
+    labelFa = "سرپرست",
+    selectedIcon = Icons.Rounded.SupervisorAccount,
+    unselectedIcon = Icons.Outlined.SupervisorAccount,
     isCompletedModule = true,
   ),
   SETTINGS(

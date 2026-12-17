@@ -187,13 +187,46 @@ fun SettingsAudioSubPageContent(
       }
 
       HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.3f))
-      Text("انتخاب آهنگ داخلی (رایگان):", style = MaterialTheme.typography.labelLarge)
+      Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+      ) {
+        if (!uiState.isProUnlocked) {
+          Icon(
+            imageVector = Icons.Rounded.Lock,
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.secondary,
+            modifier = Modifier.size(16.dp),
+          )
+        }
+        Text(
+          text =
+            if (uiState.isProUnlocked) "انتخاب آهنگ داخلی (PRO):"
+            else "تغییر آهنگ پس‌زمینه (مخصوص نسخه PRO — در نسخه رایگان فقط آهنگ پیش‌فرض فعال است):",
+          style = MaterialTheme.typography.labelLarge,
+          color =
+            if (uiState.isProUnlocked) MaterialTheme.colorScheme.onSurface
+            else MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+      }
       FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         MusicTracks.builtIn.forEach { track ->
           FilterChip(
             selected = uiState.customMusicUri.isBlank() && uiState.selectedMusicTrackId == track.id,
-            onClick = { onSelectMusicTrack(track.id) },
-            leadingIcon = { Icon(Icons.Rounded.MusicNote, contentDescription = null, modifier = Modifier.size(16.dp)) },
+            onClick = {
+              if (uiState.isProUnlocked) {
+                onSelectMusicTrack(track.id)
+              } else {
+                onLockedProFeature("تغییر آهنگ پس‌زمینه (${track.titleFa})", "تنظیمات صوتی حرفه‌ای")
+              }
+            },
+            leadingIcon = {
+              Icon(
+                imageVector = if (uiState.isProUnlocked) Icons.Rounded.MusicNote else Icons.Rounded.Lock,
+                contentDescription = null,
+                modifier = Modifier.size(16.dp),
+              )
+            },
             label = { Text(track.titleFa) },
             modifier = Modifier.testTag("music_track_${track.id}"),
           )
@@ -213,8 +246,8 @@ fun SettingsAudioSubPageContent(
       )
     }
 
-    // 2. UI Click Sound
-    SabttimeThemedCard(theme = theme, headerBandTitle = "۲. صدای کلیک و لمس دکمه‌ها") {
+    // 2. UI Click Sound (PRO Only)
+    SabttimeThemedCard(theme = theme, headerBandTitle = "۲. صدای کلیک و لمس دکمه‌ها (PRO)") {
       Row(
         modifier = Modifier.fillMaxWidth(),
         verticalAlignment = Alignment.CenterVertically,
@@ -225,30 +258,46 @@ fun SettingsAudioSubPageContent(
           verticalAlignment = Alignment.CenterVertically,
           horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-          Icon(Icons.Rounded.TouchApp, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+          Icon(
+            imageVector = if (uiState.isProUnlocked) Icons.Rounded.TouchApp else Icons.Rounded.Lock,
+            contentDescription = null,
+            tint =
+              if (uiState.isProUnlocked) MaterialTheme.colorScheme.primary
+              else MaterialTheme.colorScheme.secondary,
+          )
           Column {
-            Text("افکت صوتی لمس و کلیک", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+            Text("افکت صوتی لمس و کلیک (PRO)", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
             Text(
-              text = "پخش صدای نرم هنگام جابه‌جایی در منوها و دکمه‌های اصلی",
+              text =
+                if (uiState.isProUnlocked) "پخش صدای نرم هنگام جابه‌جایی در منوها و دکمه‌های اصلی"
+                else "فعال‌سازی و انتخاب صدای کلیک اختصاصی از امکانات نسخه حرفه‌ای است",
               style = MaterialTheme.typography.bodySmall,
               color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
           }
         }
         Switch(
-          checked = uiState.clickSoundEnabled,
-          onCheckedChange = onToggleClickSound,
+          checked = uiState.isProUnlocked && uiState.clickSoundEnabled,
+          onCheckedChange = { checked ->
+            if (uiState.isProUnlocked) {
+              onToggleClickSound(checked)
+            } else {
+              onLockedProFeature("صدای کلیک و لمس دکمه‌ها", "تنظیمات صوتی حرفه‌ای")
+            }
+          },
           modifier = Modifier.testTag("settings_click_sound_switch"),
         )
       }
 
-      OutlinedButton(
-        onClick = onTestClickSound,
-        modifier = Modifier.height(48.dp).testTag("test_click_sound_btn"),
-      ) {
-        Icon(Icons.Rounded.PlayArrow, contentDescription = null, modifier = Modifier.size(16.dp))
-        Spacer(modifier = Modifier.width(4.dp))
-        Text("تست صدای کلیک")
+      if (uiState.isProUnlocked) {
+        OutlinedButton(
+          onClick = onTestClickSound,
+          modifier = Modifier.height(48.dp).testTag("test_click_sound_btn"),
+        ) {
+          Icon(Icons.Rounded.PlayArrow, contentDescription = null, modifier = Modifier.size(16.dp))
+          Spacer(modifier = Modifier.width(4.dp))
+          Text("تست صدای کلیک")
+        }
       }
 
       ProAudioPickerRow(

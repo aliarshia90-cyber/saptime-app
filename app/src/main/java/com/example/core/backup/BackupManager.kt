@@ -14,8 +14,11 @@ import com.example.data.local.entity.AttendanceRecordEntity
 import com.example.data.local.entity.CalendarEventEntity
 import com.example.data.local.entity.CustomSalaryItemEntity
 import com.example.data.local.entity.LeaveRecordEntity
+import com.example.data.local.entity.MemberAttendanceEntity
+import com.example.data.local.entity.MemberSpecialDateEntity
 import com.example.data.local.entity.MonthlySalaryConfigEntity
 import com.example.data.local.entity.PrayerSettingsEntity
+import com.example.data.local.entity.TeamMemberEntity
 import com.example.data.local.entity.WorkShiftEntity
 import java.io.File
 import kotlinx.coroutines.Dispatchers
@@ -185,6 +188,9 @@ object BackupManager {
     customItems: List<CustomSalaryItemEntity>,
     events: List<CalendarEventEntity>,
     prayerSettings: PrayerSettingsEntity?,
+    teamMembers: List<TeamMemberEntity> = emptyList(),
+    memberAttendance: List<MemberAttendanceEntity> = emptyList(),
+    memberSpecialDates: List<MemberSpecialDateEntity> = emptyList(),
   ): String {
     val root = JSONObject()
     root.put("schemaVersion", SCHEMA_VERSION)
@@ -381,6 +387,84 @@ object BackupManager {
       )
     }
 
+    root.put(
+      "teamMembers",
+      JSONArray().apply {
+        teamMembers.forEach { m ->
+          put(
+            JSONObject().apply {
+              put("id", m.id)
+              put("fullName", m.fullName)
+              put("degree", m.degree)
+              put("roleTitle", m.roleTitle)
+              put("age", m.age)
+              put("baseSalaryRial", m.baseSalaryRial)
+              put("housingAllowanceRial", m.housingAllowanceRial)
+              put("foodAllowanceRial", m.foodAllowanceRial)
+              put("childAllowanceRial", m.childAllowanceRial)
+              put("maritalAllowanceRial", m.maritalAllowanceRial)
+              put("overtimeHourlyRateRial", m.overtimeHourlyRateRial)
+              put("bonusRial", m.bonusRial)
+              put("otherBenefitsRial", m.otherBenefitsRial)
+              put("defaultCheckInMinute", m.defaultCheckInMinute)
+              put("defaultCheckOutMinute", m.defaultCheckOutMinute)
+              put("ratingPoints", m.ratingPoints)
+              put("ratingNote", m.ratingNote)
+              put("createdAt", m.createdAt)
+              put("updatedAt", m.updatedAt)
+            }
+          )
+        }
+      },
+    )
+
+    root.put(
+      "memberAttendanceRecords",
+      JSONArray().apply {
+        memberAttendance.forEach { a ->
+          put(
+            JSONObject().apply {
+              put("id", a.id)
+              put("memberId", a.memberId)
+              put("dateKey", a.dateKey)
+              put("jalaliYear", a.jalaliYear)
+              put("jalaliMonth", a.jalaliMonth)
+              put("jalaliDay", a.jalaliDay)
+              put("checkInMinute", a.checkInMinute ?: JSONObject.NULL)
+              put("checkOutMinute", a.checkOutMinute ?: JSONObject.NULL)
+              put("status", a.status)
+              put("leaveHours", a.leaveHours)
+              put("leaveDays", a.leaveDays)
+              put("bonusRial", a.bonusRial)
+              put("note", a.note)
+              put("updatedAt", a.updatedAt)
+            }
+          )
+        }
+      },
+    )
+
+    root.put(
+      "memberSpecialDates",
+      JSONArray().apply {
+        memberSpecialDates.forEach { d ->
+          put(
+            JSONObject().apply {
+              put("id", d.id)
+              put("memberId", d.memberId)
+              put("dateKey", d.dateKey)
+              put("jalaliYear", d.jalaliYear)
+              put("jalaliMonth", d.jalaliMonth)
+              put("jalaliDay", d.jalaliDay)
+              put("title", d.title)
+              put("note", d.note)
+              put("createdAt", d.createdAt)
+            }
+          )
+        }
+      },
+    )
+
     return root.toString(2)
   }
 
@@ -392,8 +476,22 @@ object BackupManager {
     val customItems = db.salaryDao().observeAllCustomItems().first()
     val events = db.calendarEventDao().observeAllEvents().first()
     val prayer = db.prayerSettingsDao().getSettings()
+    val teamMembers = db.supervisorDao().observeAllMembers().first()
+    val memberAtt = db.supervisorDao().observeAllMemberRecords().first()
+    val specialDates = db.supervisorDao().observeAllSpecialDates().first()
     return JSONObject(
-      serializeEntitiesToJsonString(shifts, attendance, leaves, configs, customItems, events, prayer)
+      serializeEntitiesToJsonString(
+        shifts = shifts,
+        attendance = attendance,
+        leaves = leaves,
+        salaryConfigs = configs,
+        customItems = customItems,
+        events = events,
+        prayerSettings = prayer,
+        teamMembers = teamMembers,
+        memberAttendance = memberAtt,
+        memberSpecialDates = specialDates,
+      )
     )
   }
 
@@ -410,6 +508,9 @@ object BackupManager {
     val customArr = root.optJSONArray("customSalaryItems") ?: JSONArray()
     val evArr = root.optJSONArray("calendarEvents") ?: JSONArray()
     val prayerObj = root.optJSONObject("prayerSettings")
+    val membersArr = root.optJSONArray("teamMembers") ?: JSONArray()
+    val memberAttArr = root.optJSONArray("memberAttendanceRecords") ?: JSONArray()
+    val memberSpecialArr = root.optJSONArray("memberSpecialDates") ?: JSONArray()
 
     var total = 0
     db.withTransaction {
@@ -420,6 +521,9 @@ object BackupManager {
       db.salaryDao().clearCustomItems()
       db.calendarEventDao().clearAll()
       db.prayerSettingsDao().clearAll()
+      db.supervisorDao().clearMembers()
+      db.supervisorDao().clearMemberRecords()
+      db.supervisorDao().clearSpecialDates()
 
       for (i in 0 until shiftsArr.length()) {
         val o = shiftsArr.getJSONObject(i)
@@ -600,6 +704,78 @@ object BackupManager {
           )
         total++
       }
+
+      for (i in 0 until membersArr.length()) {
+        val o = membersArr.getJSONObject(i)
+        db.supervisorDao()
+          .upsertMember(
+            TeamMemberEntity(
+              id = o.optLong("id"),
+              fullName = o.getString("fullName"),
+              degree = o.optString("degree", ""),
+              roleTitle = o.optString("roleTitle", ""),
+              age = o.optInt("age", 28),
+              baseSalaryRial = o.optString("baseSalaryRial", "120000000"),
+              housingAllowanceRial = o.optString("housingAllowanceRial", "9000000"),
+              foodAllowanceRial = o.optString("foodAllowanceRial", "14000000"),
+              childAllowanceRial = o.optString("childAllowanceRial", "0"),
+              maritalAllowanceRial = o.optString("maritalAllowanceRial", "0"),
+              overtimeHourlyRateRial = o.optString("overtimeHourlyRateRial", "700000"),
+              bonusRial = o.optString("bonusRial", "0"),
+              otherBenefitsRial = o.optString("otherBenefitsRial", "0"),
+              defaultCheckInMinute = o.optInt("defaultCheckInMinute", 8 * 60),
+              defaultCheckOutMinute = o.optInt("defaultCheckOutMinute", 16 * 60),
+              ratingPoints = o.optInt("ratingPoints", 80),
+              ratingNote = o.optString("ratingNote", ""),
+              createdAt = o.optLong("createdAt", System.currentTimeMillis()),
+              updatedAt = o.optLong("updatedAt", System.currentTimeMillis()),
+            )
+          )
+        total++
+      }
+
+      for (i in 0 until memberAttArr.length()) {
+        val o = memberAttArr.getJSONObject(i)
+        db.supervisorDao()
+          .upsertMemberRecord(
+            MemberAttendanceEntity(
+              id = o.optLong("id"),
+              memberId = o.getLong("memberId"),
+              dateKey = o.getString("dateKey"),
+              jalaliYear = o.getInt("jalaliYear"),
+              jalaliMonth = o.getInt("jalaliMonth"),
+              jalaliDay = o.getInt("jalaliDay"),
+              checkInMinute = if (o.isNull("checkInMinute")) null else o.getInt("checkInMinute"),
+              checkOutMinute = if (o.isNull("checkOutMinute")) null else o.getInt("checkOutMinute"),
+              status = o.optString("status", "PRESENT"),
+              leaveHours = o.optDouble("leaveHours", 0.0),
+              leaveDays = o.optDouble("leaveDays", 0.0),
+              bonusRial = o.optString("bonusRial", "0"),
+              note = o.optString("note", ""),
+              updatedAt = o.optLong("updatedAt", System.currentTimeMillis()),
+            )
+          )
+        total++
+      }
+
+      for (i in 0 until memberSpecialArr.length()) {
+        val o = memberSpecialArr.getJSONObject(i)
+        db.supervisorDao()
+          .insertSpecialDate(
+            MemberSpecialDateEntity(
+              id = o.optLong("id"),
+              memberId = o.getLong("memberId"),
+              dateKey = o.getString("dateKey"),
+              jalaliYear = o.getInt("jalaliYear"),
+              jalaliMonth = o.getInt("jalaliMonth"),
+              jalaliDay = o.getInt("jalaliDay"),
+              title = o.getString("title"),
+              note = o.optString("note", ""),
+              createdAt = o.optLong("createdAt", System.currentTimeMillis()),
+            )
+          )
+        total++
+      }
     }
     return total
   }
@@ -613,6 +789,9 @@ object BackupManager {
         "monthlySalaryConfigs",
         "customSalaryItems",
         "calendarEvents",
+        "teamMembers",
+        "memberAttendanceRecords",
+        "memberSpecialDates",
       )
     var count = arrKeys.sumOf { root.optJSONArray(it)?.length() ?: 0 }
     if (root.has("prayerSettings")) count++

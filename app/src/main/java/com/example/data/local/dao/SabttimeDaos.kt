@@ -141,3 +141,55 @@ interface PrayerSettingsDao {
   @Query("DELETE FROM prayer_settings")
   suspend fun clearAll()
 }
+
+@Dao
+interface SupervisorDao {
+  @Query("SELECT * FROM team_members ORDER BY id ASC")
+  fun observeAllMembers(): Flow<List<com.example.data.local.entity.TeamMemberEntity>>
+
+  @Insert(onConflict = OnConflictStrategy.REPLACE)
+  suspend fun upsertMember(member: com.example.data.local.entity.TeamMemberEntity): Long
+
+  @Query("DELETE FROM team_members WHERE id = :memberId")
+  suspend fun deleteMember(memberId: Long)
+
+  @Query("DELETE FROM team_members")
+  suspend fun clearMembers()
+
+  @Query("SELECT * FROM member_attendance_records ORDER BY dateKey DESC, id DESC")
+  fun observeAllMemberRecords(): Flow<List<com.example.data.local.entity.MemberAttendanceEntity>>
+
+  @Query("SELECT * FROM member_attendance_records WHERE memberId = :memberId AND dateKey = :dateKey LIMIT 1")
+  suspend fun getMemberRecordForDate(
+    memberId: Long,
+    dateKey: String,
+  ): com.example.data.local.entity.MemberAttendanceEntity?
+
+  @Insert(onConflict = OnConflictStrategy.REPLACE)
+  suspend fun upsertMemberRecord(record: com.example.data.local.entity.MemberAttendanceEntity): Long
+
+  @Query("DELETE FROM member_attendance_records WHERE id = :recordId")
+  suspend fun deleteMemberRecord(recordId: Long)
+
+  @Query("DELETE FROM member_attendance_records WHERE memberId = :memberId")
+  suspend fun deleteRecordsForMember(memberId: Long)
+
+  @Query("DELETE FROM member_attendance_records")
+  suspend fun clearMemberRecords()
+
+  @Query("SELECT * FROM member_special_dates ORDER BY dateKey DESC, id DESC")
+  fun observeAllSpecialDates(): Flow<List<com.example.data.local.entity.MemberSpecialDateEntity>>
+
+  @Insert(onConflict = OnConflictStrategy.REPLACE)
+  suspend fun insertSpecialDate(item: com.example.data.local.entity.MemberSpecialDateEntity): Long
+
+  @Query("DELETE FROM member_special_dates WHERE id = :itemId")
+  suspend fun deleteSpecialDate(itemId: Long)
+
+  @Query("DELETE FROM member_special_dates WHERE memberId = :memberId")
+  suspend fun deleteSpecialDatesForMember(memberId: Long)
+
+  @Query("DELETE FROM member_special_dates")
+  suspend fun clearSpecialDates()
+}
+

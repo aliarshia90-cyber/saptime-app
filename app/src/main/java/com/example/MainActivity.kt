@@ -54,6 +54,7 @@ import com.example.feature.pro.ProUpgradeScreen
 import com.example.feature.reports.ReportsScreen
 import com.example.feature.salary.SalaryScreen
 import com.example.feature.settings.SettingsScreen
+import com.example.feature.supervisor.SupervisorScreen
 import com.example.feature.worklog.WorklogScreen
 import com.example.ui.LockedProPrompt
 import com.example.ui.SabttimeUiState
@@ -75,7 +76,11 @@ class MainActivity : ComponentActivity() {
     setContent {
       val uiState by viewModel.uiState.collectAsStateWithLifecycle()
 
-      SabttimeTheme(themeSpec = uiState.activeTheme, fontSpec = uiState.activeFont) {
+      SabttimeTheme(
+        themeSpec = uiState.activeTheme,
+        fontSpec = uiState.activeFont,
+        nightModeOverride = uiState.nightModeOverride,
+      ) {
         val gateKey =
           when {
             uiState.showIntro -> "intro"
@@ -233,12 +238,15 @@ private fun SabttimeMainScaffold(
           isProUnlocked = uiState.isProUnlocked,
           isMusicMuted = uiState.isMusicMuted,
           onToggleMusicMute = viewModel::toggleMusicMute,
+          isNightMode = uiState.isNightMode,
+          onToggleDayNight = viewModel::toggleDayNight,
         )
       },
       bottomBar = {
         if (!useNavigationRail) {
           SabttimeBottomBar(
             currentDestination = currentDestination,
+            isProUnlocked = uiState.isProUnlocked,
             onNavigate = navigateTo,
           )
         }
@@ -308,6 +316,16 @@ private fun SabttimeMainScaffold(
                   },
                 )
               }
+              composable(SabttimeDestination.SUPERVISOR.route) {
+                SupervisorScreen(
+                  uiState = uiState,
+                  onSaveSupervisorName = viewModel::setSupervisorName,
+                  onOpenProUpgrade = { showProUpgrade = true },
+                  onShowMessage = { msg ->
+                    coroutineScope.launch { snackbarHostState.showSnackbar(msg) }
+                  },
+                )
+              }
               composable(SabttimeDestination.SETTINGS.route) {
                 SettingsScreen(
                   uiState = uiState,
@@ -323,6 +341,12 @@ private fun SabttimeMainScaffold(
                   onSelectFont = viewModel::selectFont,
                   onSavePatternNodes = viewModel::setPatternLockNodes,
                   onClearPatternLock = viewModel::clearPatternLock,
+                  onSetSupervisorPassword = viewModel::setSupervisorPassword,
+                  onClearSupervisorPassword = viewModel::clearSupervisorPassword,
+                  onSelectSupervisorCardLayout = viewModel::setSupervisorCardLayout,
+                  onSelectSupervisorChartLayout = viewModel::setSupervisorChartLayout,
+                  onToggleSupervisorChartsEnabled = viewModel::setSupervisorChartsEnabled,
+                  onToggleSupervisorReportsEnabled = viewModel::setSupervisorReportsEnabled,
                   onOpenProUpgrade = { showProUpgrade = true },
                   onLockedProFeature = { title, category ->
                     viewModel.showLockedProPrompt(title, category)

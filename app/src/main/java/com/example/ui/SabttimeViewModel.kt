@@ -19,7 +19,11 @@ import com.example.core.edition.AppEdition
 import com.example.core.edition.EditionConfig
 import com.example.core.edition.MyketBillingConfig
 import com.example.core.preferences.DashboardCardId
+import com.example.core.preferences.SupervisorCardLayout
+import com.example.core.preferences.SupervisorChartLayout
 import com.example.core.preferences.UserPreferencesRepository
+import com.example.ui.theme.NightModeOverride
+import com.example.ui.theme.resolveEffectiveTheme
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -35,6 +39,7 @@ data class SabttimeUiState(
   val isLoaded: Boolean = false,
   val showIntro: Boolean = true,
   val activeTheme: SabttimeThemeSpec = SabttimeThemes.all.first(),
+  val nightModeOverride: NightModeOverride = NightModeOverride.AUTO,
   val activeFont: SabttimeFontSpec = SabttimeFonts.all.first(),
   val isMusicMuted: Boolean = false,
   val isMusicPlaying: Boolean = false,
@@ -53,10 +58,22 @@ data class SabttimeUiState(
   val hiddenDashboardCards: Set<DashboardCardId> = emptySet(),
   val patternLockHash: String = "",
   val isPatternUnlocked: Boolean = false,
+  val supervisorName: String = "",
+  val supervisorPasswordHash: String = "",
+  val supervisorCardLayout: SupervisorCardLayout = SupervisorCardLayout.DETAILED,
+  val supervisorChartLayout: SupervisorChartLayout = SupervisorChartLayout.COMBINED_3D,
+  val supervisorChartsEnabled: Boolean = true,
+  val supervisorReportsEnabled: Boolean = true,
   val lockedProPrompt: LockedProPrompt? = null,
 ) {
   val isPatternLockEnabled: Boolean
     get() = patternLockHash.isNotBlank()
+
+  val isSupervisorPasswordEnabled: Boolean
+    get() = supervisorPasswordHash.isNotBlank()
+
+  val isNightMode: Boolean
+    get() = resolveEffectiveTheme(activeTheme, nightModeOverride).isDark
 }
 
 class SabttimeViewModel(application: Application) : AndroidViewModel(application) {
@@ -92,18 +109,20 @@ class SabttimeViewModel(application: Application) : AndroidViewModel(application
             resolvedFont
           }
 
+        val effectiveTrackId = if (effectivePro) prefs.selectedMusicTrackId else "music_morning"
         val activeCustomMusic = if (effectivePro) prefs.customMusicUri else ""
         val activeCustomClick = if (effectivePro) prefs.customClickUri else ""
+        val effectiveClickEnabled = if (effectivePro) prefs.clickSoundEnabled else false
 
         if (!didSyncInitialAudio) {
           didSyncInitialAudio = true
           musicController.initializeAndSync(
             muted = prefs.isMusicMuted,
-            trackId = prefs.selectedMusicTrackId,
+            trackId = effectiveTrackId,
             customUri = activeCustomMusic,
           )
         } else {
-          musicController.updateSource(prefs.selectedMusicTrackId, activeCustomMusic)
+          musicController.updateSource(effectiveTrackId, activeCustomMusic)
         }
 
         if (
@@ -130,12 +149,13 @@ class SabttimeViewModel(application: Application) : AndroidViewModel(application
           state.copy(
             isLoaded = true,
             activeTheme = safeTheme,
+            nightModeOverride = NightModeOverride.fromKey(prefs.nightModeOverride),
             activeFont = safeFont,
             isMusicMuted = prefs.isMusicMuted,
-            selectedMusicTrackId = prefs.selectedMusicTrackId,
+            selectedMusicTrackId = effectiveTrackId,
             customMusicUri = activeCustomMusic,
             customMusicName = if (effectivePro) prefs.customMusicName else "",
-            clickSoundEnabled = prefs.clickSoundEnabled,
+            clickSoundEnabled = effectiveClickEnabled,
             customClickUri = activeCustomClick,
             customClickName = if (effectivePro) prefs.customClickName else "",
             todayJalali = JalaliCalendar.today(),
@@ -145,6 +165,12 @@ class SabttimeViewModel(application: Application) : AndroidViewModel(application
             hiddenDashboardCards = prefs.hiddenDashboardCards,
             patternLockHash = prefs.patternLockHash,
             isPatternUnlocked = if (prefs.patternLockHash.isBlank()) true else state.isPatternUnlocked,
+            supervisorName = prefs.supervisorName,
+            supervisorPasswordHash = prefs.supervisorPasswordHash,
+            supervisorCardLayout = prefs.supervisorCardLayout,
+            supervisorChartLayout = prefs.supervisorChartLayout,
+            supervisorChartsEnabled = prefs.supervisorChartsEnabled,
+            supervisorReportsEnabled = prefs.supervisorReportsEnabled,
           )
         }
       }
@@ -161,6 +187,13 @@ class SabttimeViewModel(application: Application) : AndroidViewModel(application
     _uiState.update { it.copy(showIntro = false) }
   }
 
+  fun toggleDayNight() {
+    val currentlyNight = _uiState.value.isNightMode
+    val nextOverride = if (currentlyNight) NightModeOverride.LIGHT else NightModeOverride.DARK
+    _uiState.update { it.copy(nightModeOverride = nextOverride) }
+    viewModelScope.launch { prefsRepository.setNightModeOverride(nextOverride.key) }
+  }
+
   fun toggleMusicMute() {
     val nextMuted = !_uiState.value.isMusicMuted
     musicController.setMuted(nextMuted)
@@ -169,6 +202,10 @@ class SabttimeViewModel(application: Application) : AndroidViewModel(application
   }
 
   fun selectMusicTrack(trackId: String) {
+    if (!_uiState.value.isProUnlocked) {
+      showLockedProPrompt("تغییر آهنگ پس‌زمینه", "تنظیمات صوتی حرفه‌ای")
+      return
+    }
     musicController.updateSource(trackId, "")
     _uiState.update {
       it.copy(selectedMusicTrackId = trackId, customMusicUri = "", customMusicName = "")
@@ -195,6 +232,10 @@ class SabttimeViewModel(application: Application) : AndroidViewModel(application
   }
 
   fun toggleClickSound(enabled: Boolean) {
+    if (!_uiState.value.isProUnlocked) {
+      showLockedProPrompt("صدای کلیک و لمس دکمه‌ها", "تنظیمات صوتی حرفه‌ای")
+      return
+    }
     _uiState.update { it.copy(clickSoundEnabled = enabled) }
     viewModelScope.launch { prefsRepository.setClickSoundEnabled(enabled) }
     if (enabled) {
@@ -223,7 +264,7 @@ class SabttimeViewModel(application: Application) : AndroidViewModel(application
 
   fun triggerClickFeedback(forcePlay: Boolean = false) {
     val st = _uiState.value
-    if (forcePlay || st.clickSoundEnabled) {
+    if (st.isProUnlocked && (forcePlay || st.clickSoundEnabled)) {
       musicController.playClickFeedback(true, st.customClickUri)
     }
   }
@@ -235,7 +276,7 @@ class SabttimeViewModel(application: Application) : AndroidViewModel(application
       }
       return
     }
-    _uiState.update { it.copy(activeTheme = theme) }
+    _uiState.update { it.copy(activeTheme = theme, nightModeOverride = NightModeOverride.AUTO) }
     viewModelScope.launch { prefsRepository.setSelectedThemeId(theme.id) }
   }
 
@@ -270,6 +311,39 @@ class SabttimeViewModel(application: Application) : AndroidViewModel(application
 
   fun markPatternUnlocked() {
     _uiState.update { it.copy(isPatternUnlocked = true) }
+  }
+
+  fun setSupervisorName(name: String) {
+    _uiState.update { it.copy(supervisorName = name.trim()) }
+    viewModelScope.launch { prefsRepository.setSupervisorName(name) }
+  }
+
+  fun setSupervisorPassword(password: String) {
+    viewModelScope.launch { prefsRepository.setSupervisorPassword(password) }
+  }
+
+  fun clearSupervisorPassword() {
+    viewModelScope.launch { prefsRepository.setSupervisorPassword("") }
+  }
+
+  fun setSupervisorCardLayout(layout: SupervisorCardLayout) {
+    _uiState.update { it.copy(supervisorCardLayout = layout) }
+    viewModelScope.launch { prefsRepository.setSupervisorCardLayout(layout) }
+  }
+
+  fun setSupervisorChartLayout(layout: SupervisorChartLayout) {
+    _uiState.update { it.copy(supervisorChartLayout = layout) }
+    viewModelScope.launch { prefsRepository.setSupervisorChartLayout(layout) }
+  }
+
+  fun setSupervisorChartsEnabled(enabled: Boolean) {
+    _uiState.update { it.copy(supervisorChartsEnabled = enabled) }
+    viewModelScope.launch { prefsRepository.setSupervisorChartsEnabled(enabled) }
+  }
+
+  fun setSupervisorReportsEnabled(enabled: Boolean) {
+    _uiState.update { it.copy(supervisorReportsEnabled = enabled) }
+    viewModelScope.launch { prefsRepository.setSupervisorReportsEnabled(enabled) }
   }
 
   fun onMyketPurchaseVerified() {

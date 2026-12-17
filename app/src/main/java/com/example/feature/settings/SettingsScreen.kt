@@ -21,8 +21,10 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowLeft
+import androidx.compose.material.icons.rounded.AdminPanelSettings
 import androidx.compose.material.icons.rounded.Backup
 import androidx.compose.material.icons.rounded.FontDownload
+import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.rounded.Palette
@@ -53,6 +55,8 @@ import com.example.core.designsystem.LocalSabttimeTheme
 import com.example.core.designsystem.SabttimeFontSpec
 import com.example.core.designsystem.SabttimeThemeSpec
 import com.example.core.edition.EditionConfig
+import com.example.core.preferences.SupervisorCardLayout
+import com.example.core.preferences.SupervisorChartLayout
 import com.example.ui.SabttimeUiState
 import com.example.ui.components.SabttimeThemedBackdrop
 import com.example.ui.components.SabttimeThemedCard
@@ -62,10 +66,12 @@ private enum class SettingsSubPage(
   val subtitleFa: String,
 ) {
   THEME("تم و تغییر چیدمان", "۳ تم رایگان و ۶ تم پولی با تغییر ساختار صفحه خانه"),
-  FONT("فونت و تایپوگرافی فارسی", "پیش‌فرض وزیر • ۳ فونت رایگان و ۵ فونت پولی"),
-  AUDIO("صدا، موزیک، کلیک، اذان و آلارم", "تنظیم آهنگ پس‌زمینه، افکت کلیک، اذان‌گو و بیدارباش"),
+  FONT("فونت و تایپوگرافی فارسی", "پیش‌فرض وزیر • ۳ فونت رایگان متمایز و ۵ فونت پولی"),
+  AUDIO("صدا، موزیک، کلیک، اذان و آلارم", "پخش/قطع موزیک، افکت کلیک و انتخاب از حافظه (PRO)، اذان و بیدارباش"),
+  SUPERVISOR("تنظیمات سرپرست (PRO)", "رمز ورود تب سرپرست، چیدمان کارت/نمودار و کنترل گزارش‌ها"),
   SECURITY("امنیت و قفل الگویی", "تنظیم الگوی امنیتی ورود به برنامه (رایگان)"),
-  BACKUP("پشتیبان‌گیری چندنسخه‌ای", "ذخیره و بازیابی منظم اطلاعات ثبتایم (PRO)"),
+  BACKUP("پشتیبان‌گیری چندنسخه‌ای", "ذخیره و بازیابی منظم اطلاعات ثبتایم و سرپرست (PRO)"),
+  ABOUT("درباره برنامه ثبتایم", "معرفی امکانات، حریم خصوصی آفلاین و اطلاعات نسخه"),
   CONTACT("ارتباط با ما و وضعیت نسخه", "${EditionConfig.CREATOR_NAME} • ایمیل و شناسه ارتباطی"),
 }
 
@@ -84,6 +90,12 @@ fun SettingsScreen(
   onSelectFont: (SabttimeFontSpec) -> Unit,
   onSavePatternNodes: (List<Int>) -> Unit,
   onClearPatternLock: () -> Unit,
+  onSetSupervisorPassword: (String) -> Unit,
+  onClearSupervisorPassword: () -> Unit,
+  onSelectSupervisorCardLayout: (SupervisorCardLayout) -> Unit,
+  onSelectSupervisorChartLayout: (SupervisorChartLayout) -> Unit,
+  onToggleSupervisorChartsEnabled: (Boolean) -> Unit,
+  onToggleSupervisorReportsEnabled: (Boolean) -> Unit,
   onOpenProUpgrade: () -> Unit,
   onLockedProFeature: (String, String) -> Unit,
   onShowMessage: (String) -> Unit,
@@ -105,7 +117,6 @@ fun SettingsScreen(
     ) {
       val subPage = activeSubPage
       if (subPage == null) {
-        // Root Vertical Settings Menu
         item {
           SabttimeThemedCard(theme = activeTheme, headerBandTitle = "تنظیمات و شخصی‌سازی ثبتایم") {
             Row(
@@ -155,11 +166,28 @@ fun SettingsScreen(
         item {
           SettingsMenuTile(
             title = "تنظیمات صوتی، اذان و آلارم",
-            subtitle = "موزیک پس‌زمینه، صدای کلیک، اذان‌گو و آلارم بیدارباش",
+            subtitle = if (uiState.isProUnlocked) "آهنگ پس‌زمینه، کلیک، اذان‌گو، بیدارباش و انتخاب از حافظه" else "پخش/قطع موزیک + نوای داخلی اذان و بیدارباش",
             icon = Icons.Rounded.MusicNote,
             theme = activeTheme,
             testTag = "settings_menu_audio",
             onClick = { activeSubPage = SettingsSubPage.AUDIO },
+          )
+        }
+
+        item {
+          SettingsMenuTile(
+            title = "تنظیمات سرپرست",
+            subtitle =
+              if (uiState.isProUnlocked) {
+                val pwdLabel = if (uiState.isSupervisorPasswordEnabled) "رمز فعال" else "بدون رمز"
+                "$pwdLabel • ${uiState.supervisorCardLayout.titleFa}"
+              } else {
+                "رمز ورود تب سرپرست، چیدمان کارت/نمودار و کنترل گزارش (PRO)"
+              },
+            icon = Icons.Rounded.AdminPanelSettings,
+            theme = activeTheme,
+            testTag = "settings_menu_supervisor",
+            onClick = { activeSubPage = SettingsSubPage.SUPERVISOR },
           )
         }
 
@@ -189,8 +217,8 @@ fun SettingsScreen(
           SettingsMenuTile(
             title = if (uiState.isProUnlocked) "امکانات نسخه حرفه‌ای (PRO باز)" else "خرید نسخه حرفه‌ای (PRO) از مایکت",
             subtitle =
-              if (uiState.isProUnlocked) "تمام قابلیت‌های حرفه‌ای فعال است"
-              else "باز کردن تم‌ها، فونت‌ها، انتخاب آهنگ از حافظه، نمودارها و خروجی‌های PDF/Excel",
+              if (uiState.isProUnlocked) "تمام قابلیت‌های حرفه‌ای و تب سرپرست فعال است"
+              else "باز کردن تب سرپرست، تم‌ها، فونت‌ها، تنظیمات صوتی پیشرفته و خروجی‌های PDF/Excel",
             icon = Icons.Rounded.WorkspacePremium,
             theme = activeTheme,
             testTag = "settings_open_pro_upgrade",
@@ -235,6 +263,17 @@ fun SettingsScreen(
 
         item {
           SettingsMenuTile(
+            title = "درباره برنامه",
+            subtitle = "ثبتایم نسخه ${PersianDigits.convert(EditionConfig.versionName)} • حریم خصوصی آفلاین",
+            icon = Icons.Rounded.Info,
+            theme = activeTheme,
+            testTag = "settings_menu_about",
+            onClick = { activeSubPage = SettingsSubPage.ABOUT },
+          )
+        }
+
+        item {
+          SettingsMenuTile(
             title = "ارتباط با ما و اطلاعات سازنده",
             subtitle = "${EditionConfig.CREATOR_NAME} • ${EditionConfig.CREATOR_EMAIL} • ${EditionConfig.CREATOR_HANDLE}",
             icon = Icons.Rounded.Person,
@@ -244,7 +283,6 @@ fun SettingsScreen(
           )
         }
       } else {
-        // Detail Sub-Page Header
         item {
           SettingsSubPageHeader(
             title = subPage.titleFa,
@@ -293,6 +331,23 @@ fun SettingsScreen(
             }
           }
 
+          SettingsSubPage.SUPERVISOR -> {
+            item {
+              SettingsSupervisorSubPage(
+                uiState = uiState,
+                theme = activeTheme,
+                onSetSupervisorPassword = onSetSupervisorPassword,
+                onClearSupervisorPassword = onClearSupervisorPassword,
+                onSelectCardLayout = onSelectSupervisorCardLayout,
+                onSelectChartLayout = onSelectSupervisorChartLayout,
+                onToggleChartsEnabled = onToggleSupervisorChartsEnabled,
+                onToggleReportsEnabled = onToggleSupervisorReportsEnabled,
+                onOpenProUpgrade = onOpenProUpgrade,
+                onShowMessage = onShowMessage,
+              )
+            }
+          }
+
           SettingsSubPage.SECURITY -> {
             item {
               SecurityPatternLockCard(
@@ -312,6 +367,15 @@ fun SettingsScreen(
                 theme = activeTheme,
                 onOpenProUpgrade = onOpenProUpgrade,
                 onShowMessage = onShowMessage,
+              )
+            }
+          }
+
+          SettingsSubPage.ABOUT -> {
+            item {
+              SettingsAboutAppSubPage(
+                uiState = uiState,
+                theme = activeTheme,
               )
             }
           }
