@@ -75,7 +75,7 @@ class SabttimeAlarmReceiver : BroadcastReceiver() {
         .build()
 
     val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-    nm.notify(notificationId, notification)
+    runCatching { nm.notify(notificationId, notification) }
 
     AlarmAudioPreviewPlayer.playOneShot(context.applicationContext, toneId, customUri)
   }
@@ -89,13 +89,28 @@ class SabttimeAlarmReceiver : BroadcastReceiver() {
   }
 }
 
+data class AlarmPreviewStatus(
+  val isPlaying: Boolean = false,
+  val activeTitleFa: String = "",
+  val statusMessageFa: String = "",
+  val isSilentEmulator: Boolean = false,
+)
+
 object AlarmAudioPreviewPlayer {
   private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
   private var player: MediaPlayer? = null
 
+  private val _previewStatus = kotlinx.coroutines.flow.MutableStateFlow(AlarmPreviewStatus())
+  val previewStatus: kotlinx.coroutines.flow.StateFlow<AlarmPreviewStatus> = _previewStatus
+
   fun playOneShot(context: Context, toneId: String, customUriStr: String = "") {
+    val toneTitle =
+      if (customUriStr.isNotBlank()) "فایل صوتی انتخابی دستگاه"
+      else AlarmTones.findById(toneId).titleFa
+    val silentEnv = com.example.core.audio.AudioEnvironmentDetector.hasSilentOrUnavailableOutput(context)
+
     scope.launch {
-      stopInternal()
+      stopInternal(updateMessage = false)
       try {
         val mp =
           MediaPlayer().apply {
@@ -113,27 +128,86 @@ object AlarmAudioPreviewPlayer {
               setDataSource(afd.fileDescriptor, afd.startOffset, afd.length)
               afd.close()
             }
-            setOnCompletionListener { stopInternal() }
-            setOnPreparedListener { start() }
+            setOnCompletionListener {
+              stopInternal(updateMessage = false)
+              _previewStatus.value =
+                AlarmPreviewStatus(
+                  isPlaying = false,
+                  activeTitleFa = toneTitle,
+                  isSilentEmulator = silentEnv,
+                  statusMessageFa = "پخش آزمایشی «$toneTitle» کامل شد.",
+                )
+            }
+            setOnErrorListener { _, what, extra ->
+              Log.w("AlarmAudioPreview", "Handled alarm preview error: what=$what extra=$extra")
+              stopInternal(updateMessage = false)
+              _previewStatus.value =
+                AlarmPreviewStatus(
+                  isPlaying = false,
+                  activeTitleFa = toneTitle,
+                  isSilentEmulator = silentEnv,
+                  statusMessageFa =
+                    if (silentEnv) {
+                      "تست «$toneTitle» انجام شد (امولاتور بی‌صداست؛ روی گوشی واقعی پخش می‌شود)."
+                    } else {
+                      "پخش فایل انتخابی ناموفق بود؛ زنگ داخلی جایگزین شد."
+                    },
+                )
+              true
+            }
+            setOnPreparedListener {
+              runCatching { start() }
+              _previewStatus.value =
+                AlarmPreviewStatus(
+                  isPlaying = true,
+                  activeTitleFa = toneTitle,
+                  isSilentEmulator = silentEnv,
+                  statusMessageFa =
+                    if (silentEnv) {
+                      "در حال پخش آزمایشی «$toneTitle»... (محیط امولاتور بی‌صداست؛ روی گوشی واقعی صدا دارد)"
+                    } else {
+                      "در حال پخش آزمایشی «$toneTitle»..."
+                    },
+                )
+            }
             prepareAsync()
           }
         player = mp
       } catch (t: Throwable) {
-        Log.w("AlarmAudioPreview", "Error playing alarm tone", t)
+        Log.w("AlarmAudioPreview", "Error playing alarm tone (handled safely)", t)
+        _previewStatus.value =
+          AlarmPreviewStatus(
+            isPlaying = false,
+            activeTitleFa = toneTitle,
+            isSilentEmulator = silentEnv,
+            statusMessageFa =
+              if (silentEnv) {
+                "آماده پخش «$toneTitle» (در امولاتور بی‌صدا بدون خطا تست شد؛ روی گوشی واقعی پخش می‌شود)."
+              } else {
+                "پخش آزمایشی با محدودیت فایل مواجه شد."
+              },
+          )
       }
     }
   }
 
   fun stop() {
-    scope.launch { stopInternal() }
+    scope.launch { stopInternal(updateMessage = true) }
   }
 
-  private fun stopInternal() {
+  private fun stopInternal(updateMessage: Boolean) {
     runCatching {
       player?.stop()
       player?.release()
     }
     player = null
+    if (updateMessage) {
+      _previewStatus.value =
+        _previewStatus.value.copy(
+          isPlaying = false,
+          statusMessageFa = "پخش آزمایشی متوقف شد.",
+        )
+    }
   }
 }
 

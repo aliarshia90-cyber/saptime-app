@@ -240,6 +240,7 @@ private fun SabttimeMainScaffold(
           onToggleMusicMute = viewModel::toggleMusicMute,
           isNightMode = uiState.isNightMode,
           onToggleDayNight = viewModel::toggleDayNight,
+          onRequestExit = { showExitConfirmDialog = true },
         )
       },
       bottomBar = {

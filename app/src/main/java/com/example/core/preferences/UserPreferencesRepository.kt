@@ -208,6 +208,16 @@ class UserPreferencesRepository(private val context: Context) {
     }
   }
 
+  suspend fun setSelectedThemeAndFont(themeId: String, fontId: String) {
+    withContext(Dispatchers.IO) {
+      context.sabttimeDataStore.edit { prefs ->
+        prefs[Keys.SELECTED_THEME_ID] = themeId
+        prefs[Keys.SELECTED_FONT_ID] = fontId
+        prefs[Keys.NIGHT_MODE_OVERRIDE] = "auto"
+      }
+    }
+  }
+
   suspend fun setNightModeOverride(modeKey: String) {
     withContext(Dispatchers.IO) {
       context.sabttimeDataStore.edit { prefs -> prefs[Keys.NIGHT_MODE_OVERRIDE] = modeKey }

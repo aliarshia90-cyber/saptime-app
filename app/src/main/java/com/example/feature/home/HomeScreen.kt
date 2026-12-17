@@ -385,12 +385,20 @@ private fun JalaliHeroBannerCard(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp),
       ) {
-        Icon(
-          imageVector = Icons.Rounded.CalendarToday,
-          contentDescription = null,
-          tint = Color.White,
-          modifier = Modifier.size(18.dp),
-        )
+        Surface(
+          shape = com.example.ui.components.resolveThemeIconShape(theme.iconStyle),
+          color = Color.White.copy(alpha = 0.2f),
+          modifier = Modifier.size(30.dp),
+        ) {
+          Box(contentAlignment = Alignment.Center) {
+            Icon(
+              imageVector = Icons.Rounded.CalendarToday,
+              contentDescription = null,
+              tint = Color.White,
+              modifier = Modifier.size(16.dp),
+            )
+          }
+        }
         Text(
           text = "تقویم شمسی • ${theme.cardArrangement.titleFa}",
           style = MaterialTheme.typography.labelLarge,

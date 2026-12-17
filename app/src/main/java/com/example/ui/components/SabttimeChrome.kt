@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ExitToApp
 import androidx.compose.material.icons.automirrored.rounded.VolumeOff
 import androidx.compose.material.icons.automirrored.rounded.VolumeUp
 import androidx.compose.material.icons.rounded.DarkMode
@@ -64,6 +65,7 @@ fun SabttimeTopBar(
   onToggleMusicMute: () -> Unit,
   isNightMode: Boolean,
   onToggleDayNight: () -> Unit,
+  onRequestExit: () -> Unit,
   modifier: Modifier = Modifier,
 ) {
   val theme = LocalSabttimeTheme.current
@@ -120,28 +122,30 @@ fun SabttimeTopBar(
     ) {
       Column {
         Row(
-          modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 9.dp),
+          modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 8.dp),
           verticalAlignment = Alignment.CenterVertically,
           horizontalArrangement = Arrangement.SpaceBetween,
         ) {
           Row(
+            modifier = Modifier.weight(1f),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
           ) {
             Image(
               painter = painterResource(id = R.drawable.ic_sabttime_foreground),
               contentDescription = "لوگوی ثبتایم",
               contentScale = ContentScale.Crop,
               modifier =
-                Modifier.size(36.dp)
-                  .clip(RoundedCornerShape(if (isBrutalist) 4.dp else 10.dp)),
+                Modifier.size(34.dp)
+                  .clip(resolveThemeIconShape(theme.iconStyle)),
             )
-            Column {
+            Column(modifier = Modifier.weight(1f, fill = false)) {
               Text(
                 text = "ثبتایم",
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.Bold,
                 color = MaterialTheme.colorScheme.onSurface,
+                maxLines = 1,
               )
               Text(
                 text = "${currentDestination.labelFa} • ${theme.nameFa}",
@@ -155,7 +159,7 @@ fun SabttimeTopBar(
 
           Row(
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            horizontalArrangement = Arrangement.spacedBy(2.dp),
           ) {
             // Corner micro version + small creator name جابروجدانی directly below
             Surface(
@@ -168,13 +172,13 @@ fun SabttimeTopBar(
                 ),
             ) {
               Column(
-                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                modifier = Modifier.padding(horizontal = 6.dp, vertical = 4.dp),
                 horizontalAlignment = Alignment.End,
               ) {
                 Text(
                   text =
-                    "نسخه ${PersianDigits.convert(EditionConfig.versionName)} • $editionShortLabel",
-                  style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
+                    "ن${PersianDigits.convert(EditionConfig.versionName)} • $editionShortLabel",
+                  style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.5.sp),
                   color = MaterialTheme.colorScheme.onSurfaceVariant,
                   maxLines = 1,
                   softWrap = false,
@@ -183,7 +187,7 @@ fun SabttimeTopBar(
                   text = EditionConfig.CREATOR_NAME,
                   style =
                     MaterialTheme.typography.labelSmall.copy(
-                      fontSize = 10.sp,
+                      fontSize = 9.5.sp,
                       fontWeight = FontWeight.SemiBold,
                     ),
                   color = MaterialTheme.colorScheme.primary,
@@ -209,7 +213,7 @@ fun SabttimeTopBar(
               Icon(
                 imageVector = if (isNightMode) Icons.Rounded.LightMode else Icons.Rounded.DarkMode,
                 contentDescription = if (isNightMode) "تغییر به حالت روز" else "تغییر به حالت شب",
-                modifier = Modifier.size(20.dp),
+                modifier = Modifier.size(19.dp),
               )
             }
 
@@ -233,7 +237,23 @@ fun SabttimeTopBar(
                 contentDescription =
                   if (isMusicMuted) stringResource(R.string.music_unmute)
                   else stringResource(R.string.music_mute),
-                modifier = Modifier.size(20.dp),
+                modifier = Modifier.size(19.dp),
+              )
+            }
+
+            IconButton(
+              onClick = onRequestExit,
+              modifier = Modifier.testTag("top_exit_button"),
+              colors =
+                IconButtonDefaults.iconButtonColors(
+                  containerColor = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.78f),
+                  contentColor = MaterialTheme.colorScheme.onErrorContainer,
+                ),
+            ) {
+              Icon(
+                imageVector = Icons.AutoMirrored.Rounded.ExitToApp,
+                contentDescription = "خروج از برنامه",
+                modifier = Modifier.size(19.dp),
               )
             }
           }
@@ -305,6 +325,7 @@ private fun androidx.compose.foundation.layout.RowScope.SabttimeNavItems(
   onNavigate: (SabttimeDestination) -> Unit,
   isProUnlocked: Boolean,
 ) {
+  val theme = LocalSabttimeTheme.current
   SabttimeDestination.entries.forEach { destination ->
     val selected = currentDestination == destination
     val showProLock = destination == SabttimeDestination.SUPERVISOR && !isProUnlocked
@@ -315,7 +336,7 @@ private fun androidx.compose.foundation.layout.RowScope.SabttimeNavItems(
       icon = {
         Box(contentAlignment = Alignment.TopStart) {
           Icon(
-            imageVector = if (selected) destination.selectedIcon else destination.unselectedIcon,
+            imageVector = destination.iconFor(selected, theme.iconStyle),
             contentDescription = destination.labelFa,
             modifier = Modifier.size(19.dp),
           )
@@ -357,6 +378,7 @@ fun SabttimeNavigationRail(
   onNavigate: (SabttimeDestination) -> Unit,
   modifier: Modifier = Modifier,
 ) {
+  val theme = LocalSabttimeTheme.current
   NavigationRail(
     modifier = modifier.background(MaterialTheme.colorScheme.surface),
     containerColor = MaterialTheme.colorScheme.surface,
@@ -370,7 +392,7 @@ fun SabttimeNavigationRail(
         modifier = Modifier.testTag("rail_${destination.route}").padding(vertical = 2.dp),
         icon = {
           Icon(
-            imageVector = if (selected) destination.selectedIcon else destination.unselectedIcon,
+            imageVector = destination.iconFor(selected, theme.iconStyle),
             contentDescription = destination.labelFa,
           )
         },

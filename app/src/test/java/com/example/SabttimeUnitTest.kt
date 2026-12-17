@@ -249,11 +249,26 @@ class SabttimeUnitTest {
   }
 
   @Test
-  fun allNineThemes_haveDistinctLayoutsChromeBackgroundsAndCards() {
+  fun allNineThemes_haveDistinctLayoutsChromeBackgroundsIconsAndFonts() {
     assertEquals(9, SabttimeThemes.all.map { it.cardArrangement }.toSet().size)
     assertEquals(9, SabttimeThemes.all.map { it.chromeStyle }.toSet().size)
     assertEquals(9, SabttimeThemes.all.map { it.backgroundStyle }.toSet().size)
     assertEquals(9, SabttimeThemes.all.map { it.cardVisualStyle }.toSet().size)
+    assertEquals(9, SabttimeThemes.all.map { it.iconStyle }.toSet().size)
+
+    val freeThemes = SabttimeThemes.all.filter { !it.isPro }
+    assertEquals(3, freeThemes.map { it.pairedFontId }.toSet().size)
+    freeThemes.forEach { theme ->
+      val font = SabttimeFonts.findById(theme.pairedFontId)
+      assertFalse(font.isPro)
+    }
+
+    val proThemes = SabttimeThemes.all.filter { it.isPro }
+    assertEquals(6, proThemes.size)
+    assertTrue(proThemes.map { it.pairedFontId }.toSet().size >= 5)
+    proThemes.forEach { theme ->
+      assertEquals(theme.pairedFontId, SabttimeFonts.findById(theme.pairedFontId).id)
+    }
   }
 
   @Test

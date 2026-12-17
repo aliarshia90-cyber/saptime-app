@@ -325,7 +325,7 @@ fun MemberExpandableCard(
         Box(
           modifier =
             Modifier.size(if (cardLayout == SupervisorCardLayout.TABLE_STRIP) 36.dp else 44.dp)
-              .clip(CircleShape)
+              .clip(com.example.ui.components.resolveThemeIconShape(theme.iconStyle))
               .background(MaterialTheme.colorScheme.primaryContainer),
           contentAlignment = Alignment.Center,
         ) {

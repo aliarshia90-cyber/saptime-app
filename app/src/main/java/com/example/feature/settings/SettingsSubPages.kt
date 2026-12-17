@@ -99,9 +99,9 @@ fun SettingsThemesSubPage(
   val freeThemes = SabttimeThemes.all.filter { !it.isPro }
   val proThemes = SabttimeThemes.all.filter { it.isPro }
 
-  SabttimeThemedCard(theme = activeTheme, headerBandTitle = "تم و تغییر چیدمان (${PersianDigits.formatInt(3)} رایگان + ${PersianDigits.formatInt(6)} پولی)") {
+  SabttimeThemedCard(theme = activeTheme, headerBandTitle = "تم و تغییر هم‌زمان ظاهر (${PersianDigits.formatInt(3)} رایگان + ${PersianDigits.formatInt(6)} پولی)") {
     Text(
-      text = "انتخاب هر تم علاوه بر تغییر کامل رنگ‌بندی، ساختار و نحوه چینش کارت‌های صفحه خانه را نیز تغییر می‌دهد.",
+      text = "با انتخاب هر تم (رایگان یا پولی)، شکل آیکون‌ها، چیدمان کارت‌ها و فونت متناسب آن به‌طور هم‌زمان تغییر می‌کنند. در بخش «فونت فارسی» نیز می‌توانید فونت دلخواه خود را جداگانه انتخاب کنید.",
       style = MaterialTheme.typography.bodySmall,
       color = MaterialTheme.colorScheme.onSurfaceVariant,
     )
@@ -146,7 +146,7 @@ fun SettingsFontsSubPage(
 
   SabttimeThemedCard(theme = activeTheme, headerBandTitle = "فونت‌های فارسی (${PersianDigits.formatInt(3)} رایگان + ${PersianDigits.formatInt(5)} پولی)") {
     Text(
-      text = "فونت پیش‌فرض برنامه «وزیر» است. تمام فونت‌ها به‌صورت آفلاین درون برنامه قرار دارند.",
+      text = "۳ فونت رایگان کاملاً متمایز (وزیر، لاله‌زار نمایشی و مرکزی کلاسیک) و ۵ فونت حرفه‌ای در این بخش و هم‌چنین همراه با هر تم قابل انتخاب هستند.",
       style = MaterialTheme.typography.bodySmall,
       color = MaterialTheme.colorScheme.onSurfaceVariant,
     )
@@ -336,24 +336,35 @@ private fun ThemeOptionRow(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
       ) {
+        val iconShape = com.example.ui.components.resolveThemeIconShape(themeSpec.iconStyle)
         Box(
           modifier =
-            Modifier.size(40.dp)
-              .clip(RoundedCornerShape(10.dp))
+            Modifier.size(42.dp)
+              .clip(iconShape)
               .background(Brush.linearGradient(listOf(themeSpec.gradientStart, themeSpec.gradientEnd)))
-              .border(1.dp, themeSpec.colorScheme.primary, RoundedCornerShape(10.dp)),
+              .border(1.2.dp, themeSpec.colorScheme.primary, iconShape),
           contentAlignment = Alignment.BottomEnd,
         ) {
           Box(
-            modifier = Modifier.padding(4.dp).size(12.dp).clip(CircleShape).background(themeSpec.colorScheme.primary)
+            modifier = Modifier.padding(4.dp).size(12.dp).clip(iconShape).background(themeSpec.colorScheme.primary)
           )
         }
+        val pairedFontName = SabttimeFonts.findById(themeSpec.pairedFontId).nameFa
         Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
           Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             Text(themeSpec.nameFa, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
             TierBadge(isPro = themeSpec.isPro)
           }
-          Text(themeSpec.cardArrangement.titleFa, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+          Text(
+            text = "${themeSpec.cardArrangement.titleFa} • ${themeSpec.iconStyle.titleFa}",
+            style = MaterialTheme.typography.labelMedium,
+            color = MaterialTheme.colorScheme.primary,
+          )
+          Text(
+            text = "فونت همراه: $pairedFontName",
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.tertiary,
+          )
           Text(themeSpec.descriptionFa, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
       }

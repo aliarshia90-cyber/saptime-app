@@ -83,6 +83,7 @@ fun SettingsAudioSubPageContent(
   prayerViewModel: CalendarPrayerViewModel = viewModel(),
 ) {
   val prayerState by prayerViewModel.uiState.collectAsStateWithLifecycle()
+  val previewStatus by prayerViewModel.previewStatus.collectAsStateWithLifecycle()
   val ps = prayerState.prayerSettings
   val context = LocalContext.current
   var showWakeupTimePicker by remember { mutableStateOf(false) }
@@ -171,9 +172,7 @@ fun SettingsAudioSubPageContent(
           Column {
             Text("پخش موسیقی لایت پس‌زمینه", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
             Text(
-              text =
-                if (uiState.isMusicMuted) "صدا قطع است و وضعیت ذخیره شده"
-                else "پخش روان در پس‌زمینه برنامه بدون فشار روی رابط کاربری",
+              text = uiState.musicStatusTextFa,
               style = MaterialTheme.typography.bodySmall,
               color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -374,6 +373,20 @@ fun SettingsAudioSubPageContent(
           Text("توقف")
         }
       }
+      if (previewStatus.statusMessageFa.isNotBlank()) {
+        Surface(
+          shape = RoundedCornerShape(10.dp),
+          color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f),
+          modifier = Modifier.fillMaxWidth(),
+        ) {
+          Text(
+            text = previewStatus.statusMessageFa,
+            style = MaterialTheme.typography.labelMedium,
+            color = MaterialTheme.colorScheme.onPrimaryContainer,
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
+          )
+        }
+      }
     }
 
     // 4. Wake-up Alarm
@@ -422,13 +435,37 @@ fun SettingsAudioSubPageContent(
         onClear = { prayerViewModel.clearCustomWakeupAudio() },
       )
 
-      OutlinedButton(
-        onClick = { prayerViewModel.previewTone(ps.wakeupToneId, ps.customWakeupAudioUri) },
-        modifier = Modifier.height(48.dp),
-      ) {
-        Icon(Icons.Rounded.PlayArrow, contentDescription = null, modifier = Modifier.size(16.dp))
-        Spacer(modifier = Modifier.width(4.dp))
-        Text("پخش آزمایشی آلارم")
+      Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        OutlinedButton(
+          onClick = { prayerViewModel.previewTone(ps.wakeupToneId, ps.customWakeupAudioUri) },
+          modifier = Modifier.height(48.dp),
+        ) {
+          Icon(Icons.Rounded.PlayArrow, contentDescription = null, modifier = Modifier.size(16.dp))
+          Spacer(modifier = Modifier.width(4.dp))
+          Text("پخش آزمایشی آلارم")
+        }
+        OutlinedButton(
+          onClick = { prayerViewModel.stopTonePreview() },
+          modifier = Modifier.height(48.dp),
+        ) {
+          Icon(Icons.Rounded.Stop, contentDescription = null, modifier = Modifier.size(16.dp))
+          Spacer(modifier = Modifier.width(4.dp))
+          Text("توقف")
+        }
+      }
+      if (previewStatus.statusMessageFa.isNotBlank()) {
+        Surface(
+          shape = RoundedCornerShape(10.dp),
+          color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f),
+          modifier = Modifier.fillMaxWidth(),
+        ) {
+          Text(
+            text = previewStatus.statusMessageFa,
+            style = MaterialTheme.typography.labelMedium,
+            color = MaterialTheme.colorScheme.onPrimaryContainer,
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
+          )
+        }
       }
     }
   }

@@ -40,10 +40,10 @@ object SabttimeFonts {
       SabttimeFontSpec(
         id = "lalezar",
         nameFa = "لاله‌زار نمایشی",
-        subtitleFa = "فونت ضخیم و گرافیکی با تغییر بسیار محسوس در تیترها و اعداد",
+        subtitleFa = "قلم ضخیم و گرافیکی با تغییر بسیار محسوس در تیترها و اعداد",
         isPro = false,
         fontFamily = bundledFamily(R.font.lalezar),
-        scaleFactor = 1.06f,
+        scaleFactor = 0.96f,
       ),
       SabttimeFontSpec(
         id = "markazi_text",
@@ -51,7 +51,7 @@ object SabttimeFonts {
         subtitleFa = "قلم تحریری اصیل با کنتراست بالا و اعداد سنتی متمایز",
         isPro = false,
         fontFamily = bundledFamily(R.font.markazi_text),
-        scaleFactor = 1.08f,
+        scaleFactor = 1.12f,
       ),
 
       // --- 5 PRO FONTS (Iranian UI/Editorial equivalents) ---

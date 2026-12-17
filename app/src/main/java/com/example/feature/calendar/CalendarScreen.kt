@@ -99,6 +99,7 @@ fun CalendarScreen(
   viewModel: CalendarPrayerViewModel = viewModel(),
 ) {
   val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+  val previewStatus by viewModel.previewStatus.collectAsStateWithLifecycle()
   val theme = LocalSabttimeTheme.current
   val context = LocalContext.current
 
@@ -594,6 +595,20 @@ fun CalendarScreen(
                       Icon(Icons.Rounded.Stop, contentDescription = null, modifier = Modifier.size(16.dp))
                       Spacer(modifier = Modifier.width(4.dp))
                       Text("توقف")
+                    }
+                  }
+                  if (previewStatus.statusMessageFa.isNotBlank()) {
+                    Surface(
+                      shape = RoundedCornerShape(10.dp),
+                      color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f),
+                      modifier = Modifier.fillMaxWidth(),
+                    ) {
+                      Text(
+                        text = previewStatus.statusMessageFa,
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onPrimaryContainer,
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
+                      )
                     }
                   }
                 }

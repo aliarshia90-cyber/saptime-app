@@ -246,6 +246,9 @@ class CalendarPrayerViewModel(application: Application) : AndroidViewModel(appli
     updatePrayerSettings { it.copy(customWakeupAudioUri = "", customWakeupAudioName = "") }
   }
 
+  val previewStatus: StateFlow<com.example.core.alarm.AlarmPreviewStatus> =
+    AlarmAudioPreviewPlayer.previewStatus
+
   fun previewTone(toneId: String, customUri: String = "") {
     AlarmAudioPreviewPlayer.playOneShot(appContext, toneId, customUri)
   }

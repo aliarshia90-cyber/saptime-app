@@ -43,6 +43,8 @@ data class SabttimeUiState(
   val activeFont: SabttimeFontSpec = SabttimeFonts.all.first(),
   val isMusicMuted: Boolean = false,
   val isMusicPlaying: Boolean = false,
+  val musicStatusTextFa: String = "آماده پخش",
+  val isSilentEmulatorAudio: Boolean = false,
   val selectedMusicTrackId: String = "music_morning",
   val customMusicUri: String = "",
   val customMusicName: String = "",
@@ -177,8 +179,14 @@ class SabttimeViewModel(application: Application) : AndroidViewModel(application
     }
 
     viewModelScope.launch {
-      musicController.isPlaying.collect { playing ->
-        _uiState.update { it.copy(isMusicPlaying = playing) }
+      musicController.playbackStatus.collect { status ->
+        _uiState.update {
+          it.copy(
+            isMusicPlaying = status.isPlaying,
+            musicStatusTextFa = status.statusTextFa,
+            isSilentEmulatorAudio = status.isSilentEmulator,
+          )
+        }
       }
     }
   }
@@ -276,8 +284,23 @@ class SabttimeViewModel(application: Application) : AndroidViewModel(application
       }
       return
     }
-    _uiState.update { it.copy(activeTheme = theme, nightModeOverride = NightModeOverride.AUTO) }
-    viewModelScope.launch { prefsRepository.setSelectedThemeId(theme.id) }
+    val rawPairedFont = SabttimeFonts.findById(theme.pairedFontId)
+    val pairedFont =
+      if (rawPairedFont.isPro && !_uiState.value.isProUnlocked) {
+        SabttimeFonts.all.first { !it.isPro }
+      } else {
+        rawPairedFont
+      }
+    _uiState.update {
+      it.copy(
+        activeTheme = theme,
+        activeFont = pairedFont,
+        nightModeOverride = NightModeOverride.AUTO,
+      )
+    }
+    viewModelScope.launch {
+      prefsRepository.setSelectedThemeAndFont(theme.id, pairedFont.id)
+    }
   }
 
   fun selectFont(font: SabttimeFontSpec) {

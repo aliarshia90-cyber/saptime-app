@@ -69,12 +69,29 @@ import androidx.compose.ui.unit.dp
 import com.example.core.calendar.JalaliCalendar
 import com.example.core.calendar.PersianDigits
 import com.example.core.designsystem.SabttimeThemeSpec
+import com.example.core.designsystem.ThemeIconStyle
 import com.example.core.payroll.PayrollCalculator
 import com.example.core.preferences.DashboardCardId
 import com.example.data.local.entity.PrayerSettingsEntity
 import com.example.ui.SabttimeUiState
 import com.example.ui.components.SabttimeThemedCard
+import com.example.ui.components.SabttimeThemedIconBadge
+import com.example.ui.components.resolveThemeIconShape
 import com.example.ui.navigation.SabttimeDestination
+import androidx.compose.material.icons.outlined.AccountBalanceWallet
+import androidx.compose.material.icons.outlined.Badge
+import androidx.compose.material.icons.outlined.CalendarMonth
+import androidx.compose.material.icons.outlined.Mosque
+import androidx.compose.material.icons.outlined.Payments
+import androidx.compose.material.icons.outlined.Schedule
+import androidx.compose.material.icons.outlined.Summarize
+import androidx.compose.material.icons.sharp.AccountBalanceWallet
+import androidx.compose.material.icons.sharp.Badge
+import androidx.compose.material.icons.sharp.CalendarMonth
+import androidx.compose.material.icons.sharp.Mosque
+import androidx.compose.material.icons.sharp.Payments
+import androidx.compose.material.icons.sharp.Schedule
+import androidx.compose.material.icons.sharp.Summarize
 
 @Composable
 fun DashboardProPurchaseBanner(
@@ -126,7 +143,7 @@ fun DashboardProPurchaseBanner(
           horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
           Surface(
-            shape = CircleShape,
+            shape = resolveThemeIconShape(theme.iconStyle),
             color =
               if (uiState.isProUnlocked) MaterialTheme.colorScheme.primary
               else MaterialTheme.colorScheme.secondary,
@@ -225,20 +242,14 @@ fun CollapsibleDashboardCard(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(10.dp),
       ) {
-        Surface(
-          color = meta.tint.copy(alpha = 0.14f),
-          shape = RoundedCornerShape(10.dp),
-          modifier = Modifier.size(36.dp),
-        ) {
-          Box(contentAlignment = Alignment.Center) {
-            Icon(
-              imageVector = meta.icon,
-              contentDescription = cardId.titleFa,
-              tint = meta.tint,
-              modifier = Modifier.size(20.dp),
-            )
-          }
-        }
+        SabttimeThemedIconBadge(
+          icon = meta.icon,
+          contentDescription = cardId.titleFa,
+          theme = theme,
+          tint = meta.tint,
+          badgeSize = 38.dp,
+          iconSize = 20.dp,
+        )
         Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
           Text(
             text = cardId.titleFa,
@@ -452,6 +463,20 @@ private data class CardSummaryMeta(
 @Composable
 private fun resolveCardSummaryMeta(cardId: DashboardCardId, data: HomeDashboardData): CardSummaryMeta {
   val cs = MaterialTheme.colorScheme
+  val iconStyle = com.example.core.designsystem.LocalSabttimeTheme.current.iconStyle
+  fun pickIcon(
+    rounded: ImageVector,
+    outlined: ImageVector,
+    sharp: ImageVector,
+  ): ImageVector =
+    when (iconStyle) {
+      ThemeIconStyle.LEDGER_OUTLINED_SQUARE,
+      ThemeIconStyle.HEADER_TAG_SHARP -> outlined
+      ThemeIconStyle.SIDE_BAR_PILL,
+      ThemeIconStyle.INDUSTRIAL_SHARP_GRID -> sharp
+      else -> rounded
+    }
+
   return when (cardId) {
     DashboardCardId.QUICK_WORKLOG -> {
       val rec = data.todayRecord
@@ -463,44 +488,44 @@ private fun resolveCardSummaryMeta(cardId: DashboardCardId, data: HomeDashboardD
             "ورود ${PersianDigits.formatTimeOfDay(rec.checkInMinute)} (در حال کار)"
           else -> data.todayStatus?.titleFa ?: "آماده ثبت ورود"
         }
-      CardSummaryMeta(label, Icons.Rounded.Schedule, cs.primary)
+      CardSummaryMeta(label, pickIcon(Icons.Rounded.Schedule, Icons.Outlined.Schedule, Icons.Sharp.Schedule), cs.primary)
     }
     DashboardCardId.QUICK_CALENDAR ->
       CardSummaryMeta(
         "${PersianDigits.formatInt(data.today.day)} ${data.today.monthName} ${PersianDigits.formatInt(data.today.year)}",
-        Icons.Rounded.CalendarMonth,
+        pickIcon(Icons.Rounded.CalendarMonth, Icons.Outlined.CalendarMonth, Icons.Sharp.CalendarMonth),
         cs.secondary,
       )
     DashboardCardId.QUICK_PRAYER -> {
       val pt = data.todayPrayerTimes
       CardSummaryMeta(
         "${pt.cityNameFa} • مغرب ${PersianDigits.formatTimeOfDay(pt.maghribMinutes)}",
-        Icons.Rounded.Mosque,
+        pickIcon(Icons.Rounded.Mosque, Icons.Outlined.Mosque, Icons.Sharp.Mosque),
         cs.tertiary,
       )
     }
     DashboardCardId.DAILY_REPORT ->
       CardSummaryMeta(
         "${PersianDigits.formatMinutesAsHoursMinutes(data.todayMetrics?.netWorkedMinutes ?: 0)} س • ${PayrollCalculator.formatRial(data.payroll?.todayDailyIncome ?: java.math.BigDecimal.ZERO)}",
-        Icons.Rounded.Summarize,
+        pickIcon(Icons.Rounded.Summarize, Icons.Outlined.Summarize, Icons.Sharp.Summarize),
         cs.primary,
       )
     DashboardCardId.TODAY_WORKED_INCOME ->
       CardSummaryMeta(
         PayrollCalculator.formatRial(data.payroll?.todayDailyIncome ?: java.math.BigDecimal.ZERO),
-        Icons.Rounded.Payments,
+        pickIcon(Icons.Rounded.Payments, Icons.Outlined.Payments, Icons.Sharp.Payments),
         cs.secondary,
       )
     DashboardCardId.MONTHLY_SALARY_SUMMARY ->
       CardSummaryMeta(
         "خالص: ${PayrollCalculator.formatRial(data.payroll?.netPay ?: java.math.BigDecimal.ZERO)}",
-        Icons.Rounded.AccountBalanceWallet,
+        pickIcon(Icons.Rounded.AccountBalanceWallet, Icons.Outlined.AccountBalanceWallet, Icons.Sharp.AccountBalanceWallet),
         cs.primary,
       )
     DashboardCardId.ATTENDANCE_AND_LEAVES ->
       CardSummaryMeta(
         "${PersianDigits.formatInt(data.monthSummary.presentDays)} روز کار • ${PersianDigits.convert(String.format("%.1f", data.monthSummary.leaveDaysCount))} مرخصی",
-        Icons.Rounded.Badge,
+        pickIcon(Icons.Rounded.Badge, Icons.Outlined.Badge, Icons.Sharp.Badge),
         cs.tertiary,
       )
   }

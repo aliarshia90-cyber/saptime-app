@@ -423,20 +423,14 @@ private fun SettingsMenuTile(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
       ) {
-        Box(
-          modifier =
-            Modifier.size(42.dp)
-              .clip(RoundedCornerShape(12.dp))
-              .background(MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.72f)),
-          contentAlignment = Alignment.Center,
-        ) {
-          Icon(
-            imageVector = icon,
-            contentDescription = null,
-            tint = MaterialTheme.colorScheme.primary,
-            modifier = Modifier.size(22.dp),
-          )
-        }
+        com.example.ui.components.SabttimeThemedIconBadge(
+          icon = icon,
+          contentDescription = null,
+          theme = theme,
+          tint = MaterialTheme.colorScheme.primary,
+          badgeSize = 42.dp,
+          iconSize = 22.dp,
+        )
         Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
           Text(
             text = title,

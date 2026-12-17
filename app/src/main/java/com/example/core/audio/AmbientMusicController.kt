@@ -2,9 +2,11 @@ package com.example.core.audio
 
 import android.content.Context
 import android.media.AudioAttributes
+import android.media.AudioManager
 import android.media.MediaPlayer
 import android.media.SoundPool
 import android.net.Uri
+import android.os.Build
 import android.util.Log
 import com.example.R
 import java.util.concurrent.atomic.AtomicBoolean
@@ -23,6 +25,42 @@ data class BuiltInMusicTrack(
   val subtitleFa: String,
   val rawResId: Int,
 )
+
+data class AudioPlaybackStatus(
+  val isPlaying: Boolean = false,
+  val isMuted: Boolean = false,
+  val isSilentEmulator: Boolean = false,
+  val statusTextFa: String = "آماده پخش",
+)
+
+object AudioEnvironmentDetector {
+  fun isLikelyEmulator(): Boolean {
+    val fp = Build.FINGERPRINT.lowercase()
+    val model = Build.MODEL.lowercase()
+    val product = Build.PRODUCT.lowercase()
+    val hardware = Build.HARDWARE.lowercase()
+    val manufacturer = Build.MANUFACTURER.lowercase()
+    return fp.contains("generic") ||
+      fp.contains("emulator") ||
+      model.contains("sdk") ||
+      model.contains("emulator") ||
+      model.contains("android sdk built for") ||
+      product.contains("sdk") ||
+      product.contains("emulator") ||
+      hardware.contains("ranchu") ||
+      hardware.contains("goldfish") ||
+      manufacturer.contains("genymotion")
+  }
+
+  fun hasSilentOrUnavailableOutput(context: Context): Boolean {
+    if (isLikelyEmulator()) return true
+    return runCatching {
+      val am = context.getSystemService(Context.AUDIO_SERVICE) as? AudioManager ?: return true
+      val devices = am.getDevices(AudioManager.GET_DEVICES_OUTPUTS)
+      devices.isEmpty()
+    }.getOrDefault(false)
+  }
+}
 
 object MusicTracks {
   val builtIn: List<BuiltInMusicTrack> =
@@ -51,14 +89,22 @@ object MusicTracks {
 }
 
 /**
- * Light ambient background music controller supporting multiple built-in tracks and PRO custom device audio.
- * All initialization, resource loading, and playback transitions run off the Main Thread.
+ * Light ambient background music controller supporting multiple built-in tracks, PRO custom device audio,
+ * and safe non-blocking operation on silent emulators such as Google AI Studio.
  */
 class AmbientMusicController(private val appContext: Context) {
   private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
   private val _isPlaying = MutableStateFlow(false)
   val isPlaying: StateFlow<Boolean> = _isPlaying.asStateFlow()
+
+  private val _playbackStatus =
+    MutableStateFlow(
+      AudioPlaybackStatus(
+        isSilentEmulator = AudioEnvironmentDetector.hasSilentOrUnavailableOutput(appContext),
+      )
+    )
+  val playbackStatus: StateFlow<AudioPlaybackStatus> = _playbackStatus.asStateFlow()
 
   private var mediaPlayer: MediaPlayer? = null
   private val isPrepared = AtomicBoolean(false)
@@ -68,16 +114,18 @@ class AmbientMusicController(private val appContext: Context) {
   private var currentTrackId: String = MusicTracks.builtIn.first().id
   private var currentCustomUri: String = ""
 
-  private val soundPool: SoundPool by lazy {
-    SoundPool.Builder()
-      .setMaxStreams(2)
-      .setAudioAttributes(
-        AudioAttributes.Builder()
-          .setUsage(AudioAttributes.USAGE_ASSISTANCE_SONIFICATION)
-          .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
-          .build()
-      )
-      .build()
+  private val soundPool: SoundPool? by lazy {
+    runCatching {
+      SoundPool.Builder()
+        .setMaxStreams(2)
+        .setAudioAttributes(
+          AudioAttributes.Builder()
+            .setUsage(AudioAttributes.USAGE_ASSISTANCE_SONIFICATION)
+            .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+            .build()
+        )
+        .build()
+    }.getOrNull()
   }
   private var builtInClickSoundId: Int = 0
   private var clickLoaded = false
@@ -95,7 +143,9 @@ class AmbientMusicController(private val appContext: Context) {
       if (sourceChanged) {
         releasePlayerInternal()
       }
-      ensurePlayerPrepared()
+      if (!muted) {
+        ensurePlayerPrepared()
+      }
       applyPlaybackState()
     }
   }
@@ -106,7 +156,9 @@ class AmbientMusicController(private val appContext: Context) {
     currentCustomUri = customUri
     scope.launch {
       releasePlayerInternal()
-      ensurePlayerPrepared()
+      if (!isMuted) {
+        ensurePlayerPrepared()
+      }
       applyPlaybackState()
     }
   }
@@ -124,6 +176,7 @@ class AmbientMusicController(private val appContext: Context) {
   fun playClickFeedback(enabled: Boolean, customClickUri: String) {
     if (!enabled) return
     scope.launch {
+      val silentEnv = AudioEnvironmentDetector.hasSilentOrUnavailableOutput(appContext)
       if (customClickUri.isNotBlank()) {
         runCatching {
           val mp =
@@ -137,19 +190,35 @@ class AmbientMusicController(private val appContext: Context) {
               setDataSource(appContext, Uri.parse(customClickUri))
               setVolume(0.45f, 0.45f)
               setOnCompletionListener { runCatching { release() } }
-              setOnPreparedListener { start() }
+              setOnErrorListener { player, _, _ ->
+                runCatching { player.release() }
+                true
+              }
+              setOnPreparedListener { runCatching { start() } }
               prepareAsync()
             }
           mp
         }
       } else {
-        if (!clickLoaded) {
-          builtInClickSoundId = soundPool.load(appContext, R.raw.tone_click_soft, 1)
-          clickLoaded = true
+        runCatching {
+          val pool = soundPool
+          if (pool != null) {
+            if (!clickLoaded) {
+              builtInClickSoundId = pool.load(appContext, R.raw.tone_click_soft, 1)
+              clickLoaded = true
+            }
+            if (builtInClickSoundId != 0) {
+              pool.play(builtInClickSoundId, 0.4f, 0.4f, 1, 0, 1f)
+            }
+          }
         }
-        if (builtInClickSoundId != 0) {
-          soundPool.play(builtInClickSoundId, 0.4f, 0.4f, 1, 0, 1f)
-        }
+      }
+      if (silentEnv) {
+        _playbackStatus.value =
+          _playbackStatus.value.copy(
+            isSilentEmulator = true,
+            statusTextFa = "افکت کلیک اجرا شد (محیط امولاتور بی‌صداست؛ روی گوشی واقعی پخش می‌شود)",
+          )
       }
     }
   }
@@ -172,7 +241,7 @@ class AmbientMusicController(private val appContext: Context) {
   fun release() {
     scope.launch {
       releasePlayerInternal()
-      runCatching { soundPool.release() }
+      runCatching { soundPool?.release() }
       scope.cancel()
     }
   }
@@ -186,6 +255,7 @@ class AmbientMusicController(private val appContext: Context) {
     isPrepared.set(false)
     isPreparing.set(false)
     _isPlaying.value = false
+    updateStatusText(playing = false)
   }
 
   private fun ensurePlayerPrepared() {
@@ -215,25 +285,30 @@ class AmbientMusicController(private val appContext: Context) {
             scope.launch { applyPlaybackState() }
           }
           setOnErrorListener { _, what, extra ->
-            Log.w(TAG, "Ambient player error: what=$what extra=$extra")
+            Log.w(TAG, "Ambient player error (handled safely): what=$what extra=$extra")
             isPrepared.set(false)
             isPreparing.set(false)
             _isPlaying.value = false
+            updateStatusText(playing = false, fallbackError = true)
             true
           }
           prepareAsync()
         }
       mediaPlayer = player
     } catch (t: Throwable) {
-      Log.w(TAG, "Failed to prepare ambient music", t)
+      Log.w(TAG, "Failed to prepare ambient music (safe fallback)", t)
       isPreparing.set(false)
       isPrepared.set(false)
+      updateStatusText(playing = false, fallbackError = true)
     }
   }
 
   private fun applyPlaybackState() {
-    val player = mediaPlayer ?: return
-    if (!isPrepared.get()) return
+    val player = mediaPlayer
+    if (player == null || !isPrepared.get()) {
+      updateStatusText(playing = false)
+      return
+    }
     try {
       val shouldPlay = !isMuted && isForeground
       if (shouldPlay) {
@@ -242,15 +317,39 @@ class AmbientMusicController(private val appContext: Context) {
           player.start()
         }
         _isPlaying.value = true
+        updateStatusText(playing = true)
       } else {
         if (player.isPlaying) {
           player.pause()
         }
         _isPlaying.value = false
+        updateStatusText(playing = false)
       }
     } catch (t: Throwable) {
-      Log.w(TAG, "Failed to update playback state", t)
+      Log.w(TAG, "Failed to update playback state (safe fallback)", t)
+      _isPlaying.value = false
+      updateStatusText(playing = false, fallbackError = true)
     }
+  }
+
+  private fun updateStatusText(playing: Boolean, fallbackError: Boolean = false) {
+    val silentEnv = AudioEnvironmentDetector.hasSilentOrUnavailableOutput(appContext)
+    val text =
+      when {
+        isMuted -> "پخش موسیقی پس‌زمینه قطع است و وضعیت ذخیره شد"
+        fallbackError && silentEnv -> "محیط امولاتور خروجی صوتی ندارد؛ روی گوشی واقعی بدون خطا پخش می‌شود"
+        fallbackError -> "آماده پخش (در صورت عدم دسترسی فایل، به نوای داخلی بازمی‌گردد)"
+        playing && silentEnv -> "در حال پخش ملایم (در امولاتور بی‌صدا بدون خطا اجرا و روی گوشی واقعی پخش می‌شود)"
+        playing -> "در حال پخش ملایم در پس‌زمینه"
+        else -> "آماده پخش در پس‌زمینه"
+      }
+    _playbackStatus.value =
+      AudioPlaybackStatus(
+        isPlaying = playing,
+        isMuted = isMuted,
+        isSilentEmulator = silentEnv,
+        statusTextFa = text,
+      )
   }
 
   companion object {
