@@ -7,8 +7,11 @@ import java.text.SimpleDateFormat
 import java.util.Locale
 import java.util.TimeZone
 import org.xmlpull.v1.XmlPullParser
+import org.xmlpull.v1.XmlPullParserException
 
 object RssAtomParser {
+  private const val MAX_HTML_INPUT_LENGTH = 20_000
+
   private val datePatterns =
     listOf(
       "EEE, dd MMM yyyy HH:mm:ss Z",
@@ -22,10 +25,24 @@ object RssAtomParser {
     )
 
   fun parse(inputStream: InputStream): List<ParsedFeedArticle> {
-    val parser = Xml.newPullParser()
+    val parser =
+      Xml.newPullParser()
+        ?: throw IllegalStateException("موتور پردازش XML در دسترس نیست.")
     parser.setFeature(XmlPullParser.FEATURE_PROCESS_NAMESPACES, true)
-    parser.setInput(inputStream, null)
+    runCatching {
+      parser.setFeature("http://xml.org/sax/features/external-general-entities", false)
+      parser.setFeature("http://xml.org/sax/features/external-parameter-entities", false)
+    }
 
+    return try {
+      parser.setInput(inputStream, null)
+      parseInternal(parser)
+    } catch (e: XmlPullParserException) {
+      throw IllegalArgumentException("ساختار فید RSS/Atom معتبر نیست.", e)
+    }
+  }
+
+  private fun parseInternal(parser: XmlPullParser): List<ParsedFeedArticle> {
     val items = mutableListOf<ParsedFeedArticle>()
     var inItem = false
     var isAtomEntry = false
@@ -128,6 +145,7 @@ object RssAtomParser {
           }
         }
       }
+      if (parser.eventType == XmlPullParser.END_DOCUMENT) break
       eventType = parser.next()
     }
     return items
@@ -137,6 +155,7 @@ object RssAtomParser {
     val sb = StringBuilder()
     var depth = 1
     while (depth > 0) {
+      if (parser.eventType == XmlPullParser.END_DOCUMENT) break
       when (parser.next()) {
         XmlPullParser.TEXT -> sb.append(parser.text.orEmpty())
         XmlPullParser.START_TAG -> depth++
@@ -148,9 +167,10 @@ object RssAtomParser {
   }
 
   fun sanitizeSafeWebUrl(raw: String): String {
-    if (raw.isBlank()) return ""
-    val lower = raw.lowercase(Locale.US)
-    return if (lower.startsWith("https://") || lower.startsWith("http://")) raw else ""
+    val trimmed = raw.trim()
+    if (trimmed.isBlank()) return ""
+    val lower = trimmed.lowercase(Locale.US)
+    return if (lower.startsWith("https://") || lower.startsWith("http://")) trimmed else ""
   }
 
   private fun isImageUrl(url: String): Boolean {
@@ -160,13 +180,16 @@ object RssAtomParser {
   }
 
   private fun extractFirstImgSrc(html: String): String {
-    val match = Regex("""<img[^>]+src=["']([^"']+)["']""", RegexOption.IGNORE_CASE).find(html)
+    if (html.isBlank()) return ""
+    val bounded = if (html.length > MAX_HTML_INPUT_LENGTH) html.take(MAX_HTML_INPUT_LENGTH) else html
+    val match = Regex("""<img[^>]+src=["']([^"']+)["']""", RegexOption.IGNORE_CASE).find(bounded)
     return match?.groupValues?.getOrNull(1).orEmpty()
   }
 
   fun stripHtml(input: String): String {
     if (input.isBlank()) return ""
-    return input
+    val bounded = if (input.length > MAX_HTML_INPUT_LENGTH) input.take(MAX_HTML_INPUT_LENGTH) else input
+    return bounded
       .replace(Regex("<script[^>]*>[\\s\\S]*?</script>", RegexOption.IGNORE_CASE), " ")
       .replace(Regex("<style[^>]*>[\\s\\S]*?</style>", RegexOption.IGNORE_CASE), " ")
       .replace(Regex("<br\\s*/?>", RegexOption.IGNORE_CASE), "\n")

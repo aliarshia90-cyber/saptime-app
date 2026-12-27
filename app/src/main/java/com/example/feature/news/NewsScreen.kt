@@ -3,7 +3,9 @@ package com.example.feature.news
 import android.content.Intent
 import android.net.Uri
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -18,7 +20,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -27,6 +28,9 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.Bookmark
 import androidx.compose.material.icons.rounded.BookmarkBorder
+import androidx.compose.material.icons.rounded.BrokenImage
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.ErrorOutline
 import androidx.compose.material.icons.rounded.Newspaper
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.RssFeed
@@ -59,10 +63,13 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import coil.compose.AsyncImage
+import coil.compose.AsyncImagePainter
+import coil.request.ImageRequest
 import com.example.core.calendar.JalaliCalendar
 import com.example.core.calendar.PersianDigits
 import com.example.core.designsystem.LocalSabttimeTheme
@@ -123,16 +130,25 @@ fun NewsScreen(
           runCatching {
             context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(safeUrl)))
           }.onFailure { onShowMessage("امکان باز کردن لینک منبع وجود ندارد.") }
+        } else {
+          onShowMessage("نشانی معتبری برای این خبر ثبت نشده است.")
         }
       },
       onShare = {
-        val shareText = "${article.title}\n${article.sourceTitle}\n${article.linkUrl}"
+        val safeUrl = RssAtomParser.sanitizeSafeWebUrl(article.linkUrl)
+        val shareText =
+          buildString {
+            append(article.title.ifBlank { "خبر" })
+            if (article.sourceTitle.isNotBlank()) append("\n").append(article.sourceTitle)
+            if (safeUrl.isNotBlank()) append("\n").append(safeUrl)
+          }
         val intent =
           Intent(Intent.ACTION_SEND).apply {
             type = "text/plain"
             putExtra(Intent.EXTRA_TEXT, shareText)
           }
         runCatching { context.startActivity(Intent.createChooser(intent, "اشتراک‌گذاری خبر")) }
+          .onFailure { onShowMessage("امکان اشتراک‌گذاری خبر وجود ندارد.") }
       },
       onDismiss = { selectedArticle = null },
     )
@@ -197,23 +213,25 @@ fun NewsScreen(
             modifier = Modifier.fillMaxWidth().testTag("news_search_input"),
           )
 
-          LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            item {
-              FilterChip(
-                selected = uiState.bookmarkedOnly,
-                onClick = viewModel::toggleBookmarkedOnly,
-                leadingIcon = {
-                  Icon(
-                    imageVector = if (uiState.bookmarkedOnly) Icons.Rounded.Bookmark else Icons.Rounded.BookmarkBorder,
-                    contentDescription = null,
-                    modifier = Modifier.size(16.dp),
-                  )
-                },
-                label = { Text("نشان‌شده‌ها") },
-                modifier = Modifier.testTag("news_bookmark_filter"),
-              )
-            }
-            items(NewsSortOrder.entries) { order ->
+          // Use horizontalScroll Row instead of LazyRow because SabttimeThemedCard uses IntrinsicSize.Min.
+          Row(
+            modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+          ) {
+            FilterChip(
+              selected = uiState.bookmarkedOnly,
+              onClick = viewModel::toggleBookmarkedOnly,
+              leadingIcon = {
+                Icon(
+                  imageVector = if (uiState.bookmarkedOnly) Icons.Rounded.Bookmark else Icons.Rounded.BookmarkBorder,
+                  contentDescription = null,
+                  modifier = Modifier.size(16.dp),
+                )
+              },
+              label = { Text("نشان‌شده‌ها") },
+              modifier = Modifier.testTag("news_bookmark_filter"),
+            )
+            NewsSortOrder.entries.forEach { order ->
               FilterChip(
                 selected = uiState.sortOrder == order,
                 onClick = { viewModel.setSortOrder(order) },
@@ -222,13 +240,65 @@ fun NewsScreen(
             }
           }
 
-          LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            items(NewsCategory.entries) { cat ->
+          Row(
+            modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+          ) {
+            NewsCategory.entries.forEach { cat ->
               FilterChip(
                 selected = uiState.selectedCategory == cat,
                 onClick = { viewModel.setCategory(cat) },
                 label = { Text(cat.titleFa) },
               )
+            }
+          }
+        }
+      }
+
+      uiState.lastErrorMessage?.let { errorMsg ->
+        item {
+          Surface(
+            color = MaterialTheme.colorScheme.errorContainer,
+            shape = RoundedCornerShape(theme.cornerRadiusDp.dp),
+            border = BorderStroke(0.8.dp, MaterialTheme.colorScheme.error.copy(alpha = 0.45f)),
+            modifier = Modifier.fillMaxWidth().testTag("news_error_banner"),
+          ) {
+            Column(
+              modifier = Modifier.fillMaxWidth().padding(12.dp),
+              verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+              Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+              ) {
+                Icon(
+                  imageVector = Icons.Rounded.ErrorOutline,
+                  contentDescription = null,
+                  tint = MaterialTheme.colorScheme.onErrorContainer,
+                )
+                Text(
+                  text = errorMsg,
+                  style = MaterialTheme.typography.bodySmall,
+                  color = MaterialTheme.colorScheme.onErrorContainer,
+                  modifier = Modifier.weight(1f),
+                )
+                IconButton(onClick = viewModel::clearError) {
+                  Icon(
+                    imageVector = Icons.Rounded.Close,
+                    contentDescription = "بستن پیام خطا",
+                    tint = MaterialTheme.colorScheme.onErrorContainer,
+                  )
+                }
+              }
+              OutlinedButton(
+                onClick = { viewModel.refreshAll() },
+                enabled = !uiState.isRefreshing,
+                modifier = Modifier.height(48.dp).testTag("news_retry_button"),
+              ) {
+                Icon(Icons.Rounded.Refresh, contentDescription = null)
+                Spacer(modifier = Modifier.width(6.dp))
+                Text("تلاش مجدد")
+              }
             }
           }
         }
@@ -262,13 +332,26 @@ fun NewsScreen(
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
               )
-              Button(
-                onClick = { showSourcesDialog = true },
-                modifier = Modifier.height(48.dp).testTag("news_empty_add_source_button"),
-              ) {
-                Icon(Icons.Rounded.RssFeed, contentDescription = null)
-                Spacer(modifier = Modifier.width(6.dp))
-                Text("مدیریت و افزودن منبع RSS")
+              Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Button(
+                  onClick = { showSourcesDialog = true },
+                  modifier = Modifier.height(48.dp).testTag("news_empty_add_source_button"),
+                ) {
+                  Icon(Icons.Rounded.RssFeed, contentDescription = null)
+                  Spacer(modifier = Modifier.width(6.dp))
+                  Text("مدیریت و افزودن منبع RSS")
+                }
+                if (uiState.sources.isNotEmpty()) {
+                  OutlinedButton(
+                    onClick = { viewModel.refreshAll() },
+                    enabled = !uiState.isRefreshing,
+                    modifier = Modifier.height(48.dp).testTag("news_empty_retry_button"),
+                  ) {
+                    Icon(Icons.Rounded.Refresh, contentDescription = null)
+                    Spacer(modifier = Modifier.width(4.dp))
+                    Text("تلاش مجدد")
+                  }
+                }
               }
             }
           }
@@ -291,6 +374,70 @@ fun NewsScreen(
 }
 
 @Composable
+private fun SafeNewsImage(
+  imageUrl: String,
+  contentDescription: String,
+  height: Dp,
+  modifier: Modifier = Modifier,
+) {
+  val safeUrl = remember(imageUrl) { RssAtomParser.sanitizeSafeWebUrl(imageUrl) }
+  if (safeUrl.isBlank()) return
+
+  val context = LocalContext.current
+  var imageState by remember(safeUrl) { mutableStateOf<AsyncImagePainter.State>(AsyncImagePainter.State.Empty) }
+  val request =
+    remember(context, safeUrl) {
+      ImageRequest.Builder(context)
+        .data(safeUrl)
+        .crossfade(true)
+        .allowHardware(false)
+        .build()
+    }
+
+  Box(
+    modifier =
+      modifier
+        .fillMaxWidth()
+        .height(height)
+        .clip(RoundedCornerShape(12.dp))
+        .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f)),
+    contentAlignment = Alignment.Center,
+  ) {
+    AsyncImage(
+      model = request,
+      contentDescription = contentDescription,
+      contentScale = ContentScale.Crop,
+      onState = { imageState = it },
+      modifier = Modifier.fillMaxSize(),
+    )
+    when (imageState) {
+      is AsyncImagePainter.State.Loading -> {
+        CircularProgressIndicator(modifier = Modifier.size(22.dp), strokeWidth = 2.dp)
+      }
+      is AsyncImagePainter.State.Error -> {
+        Column(
+          horizontalAlignment = Alignment.CenterHorizontally,
+          verticalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+          Icon(
+            imageVector = Icons.Rounded.BrokenImage,
+            contentDescription = "تصویر در دسترس نیست",
+            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.size(28.dp),
+          )
+          Text(
+            text = "تصویر در دسترس نیست",
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+          )
+        }
+      }
+      else -> Unit
+    }
+  }
+}
+
+@Composable
 private fun NewsArticleCard(
   article: NewsArticleEntity,
   cornerRadiusDp: Int,
@@ -300,6 +447,8 @@ private fun NewsArticleCard(
   val theme = LocalSabttimeTheme.current
   val jalaliDate = remember(article.publishedAt) { formatTimestampJalali(article.publishedAt) }
   val catLabel = remember(article.categoryId) { NewsCategory.fromId(article.categoryId).titleFa }
+  val safeSource = article.sourceTitle.ifBlank { "منبع خبری" }
+  val safeTitle = article.title.ifBlank { "خبر بدون عنوان" }
 
   Surface(
     modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(cornerRadiusDp.dp)).clickable(onClick = onClick),
@@ -311,21 +460,18 @@ private fun NewsArticleCard(
     border = BorderStroke(0.8.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.4f)),
   ) {
     Column(modifier = Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-      if (article.imageUrl.isNotBlank()) {
-        AsyncImage(
-          model = article.imageUrl,
-          contentDescription = article.title,
-          contentScale = ContentScale.Crop,
-          modifier = Modifier.fillMaxWidth().height(160.dp).clip(RoundedCornerShape(12.dp)),
-        )
-      }
+      SafeNewsImage(
+        imageUrl = article.imageUrl,
+        contentDescription = safeTitle,
+        height = 160.dp,
+      )
       Row(
         modifier = Modifier.fillMaxWidth(),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween,
       ) {
         Text(
-          text = "${article.sourceTitle} • $catLabel",
+          text = "$safeSource • $catLabel",
           style = MaterialTheme.typography.labelMedium,
           color = MaterialTheme.colorScheme.primary,
           maxLines = 1,
@@ -339,7 +485,7 @@ private fun NewsArticleCard(
         )
       }
       Text(
-        text = article.title,
+        text = safeTitle,
         style = MaterialTheme.typography.titleSmall,
         fontWeight = if (article.isRead) FontWeight.Medium else FontWeight.Bold,
         maxLines = 2,
@@ -379,31 +525,32 @@ private fun NewsArticleDetailDialog(
   onShare: () -> Unit,
   onDismiss: () -> Unit,
 ) {
+  val safeTitle = article.title.ifBlank { "خبر بدون عنوان" }
+  val safeSource = article.sourceTitle.ifBlank { "منبع خبری" }
+  val safeBody = article.contentText.ifBlank { article.summary }.ifBlank { "متن کامل برای این خبر ثبت نشده است." }
+
   AlertDialog(
     onDismissRequest = onDismiss,
     title = {
-      Text(article.title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+      Text(safeTitle, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
     },
     text = {
       Column(
         modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState()),
         verticalArrangement = Arrangement.spacedBy(10.dp),
       ) {
-        if (article.imageUrl.isNotBlank()) {
-          AsyncImage(
-            model = article.imageUrl,
-            contentDescription = article.title,
-            contentScale = ContentScale.Crop,
-            modifier = Modifier.fillMaxWidth().height(170.dp).clip(RoundedCornerShape(12.dp)),
-          )
-        }
+        SafeNewsImage(
+          imageUrl = article.imageUrl,
+          contentDescription = safeTitle,
+          height = 170.dp,
+        )
         Text(
-          text = "${article.sourceTitle} • ${formatTimestampJalali(article.publishedAt)}",
+          text = "$safeSource • ${formatTimestampJalali(article.publishedAt)}",
           style = MaterialTheme.typography.labelMedium,
           color = MaterialTheme.colorScheme.primary,
         )
         Text(
-          text = article.contentText.ifBlank { article.summary },
+          text = safeBody,
           style = MaterialTheme.typography.bodyMedium,
         )
         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -421,7 +568,7 @@ private fun NewsArticleDetailDialog(
             Text("اشتراک")
           }
         }
-        if (article.linkUrl.isNotBlank()) {
+        if (RssAtomParser.sanitizeSafeWebUrl(article.linkUrl).isNotBlank()) {
           Button(onClick = onOpenLink, modifier = Modifier.fillMaxWidth().height(48.dp)) {
             Icon(Icons.AutoMirrored.Rounded.OpenInNew, contentDescription = null)
             Spacer(modifier = Modifier.width(6.dp))
@@ -438,7 +585,9 @@ private fun NewsArticleDetailDialog(
 
 private fun formatTimestampJalali(millis: Long): String {
   if (millis <= 0L) return "نامشخص"
-  val cal = Calendar.getInstance().apply { timeInMillis = millis }
-  val jd = JalaliCalendar.today(cal)
-  return "${PersianDigits.formatInt(jd.day)} ${jd.monthName} ${PersianDigits.formatInt(jd.year)}"
+  return runCatching {
+    val cal = Calendar.getInstance().apply { timeInMillis = millis }
+    val jd = JalaliCalendar.today(cal)
+    "${PersianDigits.formatInt(jd.day)} ${jd.monthName} ${PersianDigits.formatInt(jd.year)}"
+  }.getOrDefault("نامشخص")
 }

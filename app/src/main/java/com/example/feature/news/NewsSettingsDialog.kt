@@ -1,12 +1,11 @@
 package com.example.feature.news
 
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -36,6 +35,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.core.calendar.PersianDigits
 import com.example.core.news.NewsCategory
+import com.example.core.news.NewsRepository
 import com.example.data.local.entity.NewsSourceEntity
 
 @Composable
@@ -81,8 +81,11 @@ fun NewsSourcesSettingsDialog(
           singleLine = true,
           modifier = Modifier.fillMaxWidth().testTag("news_source_url_input"),
         )
-        LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-          items(NewsCategory.entries.filter { it != NewsCategory.ALL }) { cat ->
+        Row(
+          modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+          horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+          NewsCategory.entries.filter { it != NewsCategory.ALL }.forEach { cat ->
             FilterChip(
               selected = category == cat,
               onClick = { category = cat },
@@ -92,9 +95,13 @@ fun NewsSourcesSettingsDialog(
         }
         Button(
           onClick = {
+            val isValidInput =
+              title.trim().isNotBlank() && NewsRepository.validatePublicFeedUrl(feedUrl).isSuccess
             onAddSource(title, feedUrl, category)
-            title = ""
-            feedUrl = ""
+            if (isValidInput) {
+              title = ""
+              feedUrl = ""
+            }
           },
           modifier = Modifier.fillMaxWidth().height(48.dp).testTag("news_add_source_confirm"),
         ) {
@@ -121,8 +128,11 @@ fun NewsSourcesSettingsDialog(
           )
         }
         if (autoRefreshEnabled) {
-          LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            items(listOf(60, 180, 360, 720)) { mins ->
+          Row(
+            modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+          ) {
+            listOf(60, 180, 360, 720).forEach { mins ->
               FilterChip(
                 selected = refreshIntervalMinutes == mins,
                 onClick = { onSaveAutoRefresh(true, mins) },

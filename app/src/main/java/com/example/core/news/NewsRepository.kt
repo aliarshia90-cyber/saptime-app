@@ -3,9 +3,17 @@ package com.example.core.news
 import com.example.data.local.entity.NewsArticleEntity
 import com.example.data.local.entity.NewsSourceEntity
 import com.example.data.repository.SabttimeOfflineRepository
+import java.io.ByteArrayInputStream
+import java.io.ByteArrayOutputStream
+import java.io.InputStream
 import java.net.InetAddress
+import java.net.SocketTimeoutException
 import java.net.URI
+import java.net.UnknownHostException
+import java.net.UnknownServiceException
 import java.util.concurrent.TimeUnit
+import javax.net.ssl.SSLException
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
@@ -19,6 +27,8 @@ data class FeedRefreshSummary(
 )
 
 object NewsRepository {
+  private const val MAX_FEED_BYTES = 4 * 1024 * 1024 // 4 MB safety cap
+
   private val client: OkHttpClient by lazy {
     OkHttpClient.Builder()
       .connectTimeout(12, TimeUnit.SECONDS)
@@ -61,10 +71,45 @@ object NewsRepository {
   private fun isResolvedHostSafe(host: String): Boolean =
     runCatching {
       val addresses = InetAddress.getAllByName(host)
-      addresses.none {
-        it.isAnyLocalAddress || it.isLoopbackAddress || it.isLinkLocalAddress || it.isSiteLocalAddress
-      }
+      addresses.isNotEmpty() &&
+        addresses.none {
+          it.isAnyLocalAddress || it.isLoopbackAddress || it.isLinkLocalAddress || it.isSiteLocalAddress
+        }
     }.getOrDefault(false)
+
+  private fun readBytesCapped(input: InputStream, maxBytes: Int): ByteArray {
+    val out = ByteArrayOutputStream()
+    val buf = ByteArray(8192)
+    var total = 0
+    while (true) {
+      val read = input.read(buf)
+      if (read <= 0) break
+      total += read
+      if (total > maxBytes) {
+        throw IllegalStateException("حجم فید بیش از حد مجاز است.")
+      }
+      out.write(buf, 0, read)
+    }
+    return out.toByteArray()
+  }
+
+  private fun friendlyErrorMessage(err: Throwable): String =
+    when (err) {
+      is UnknownHostException -> "اتصال اینترنت برقرار نیست یا نشانی سرور یافت نشد."
+      is SocketTimeoutException -> "زمان اتصال به سرور به پایان رسید؛ دوباره تلاش کنید."
+      is SSLException -> "خطا در برقراری اتصال امن (SSL) با سرور."
+      is UnknownServiceException -> "اتصال ناامن HTTP توسط اندروید مجاز نیست؛ از نشانی https استفاده کنید."
+      else -> err.message?.takeIf { it.isNotBlank() } ?: "خطای نامشخص در دریافت اخبار."
+    }
+
+  private suspend fun safeUpdateSourceStatus(
+    repo: SabttimeOfflineRepository,
+    id: Long,
+    ts: Long,
+    status: String,
+  ) {
+    runCatching { repo.updateNewsSourceStatus(id, ts, status) }
+  }
 
   suspend fun refreshSource(
     repo: SabttimeOfflineRepository,
@@ -72,17 +117,18 @@ object NewsRepository {
   ): Result<Int> =
     withContext(Dispatchers.IO) {
       val validatedUrl = validatePublicFeedUrl(source.feedUrl).getOrElse {
-        repo.updateNewsSourceStatus(source.id, System.currentTimeMillis(), it.message ?: "نشانی نامعتبر")
-        return@withContext Result.failure(it)
+        val msg = friendlyErrorMessage(it)
+        safeUpdateSourceStatus(repo, source.id, System.currentTimeMillis(), msg)
+        return@withContext Result.failure(IllegalArgumentException(msg))
       }
-      val host = URI(validatedUrl).host.orEmpty()
-      if (!isResolvedHostSafe(host)) {
-        val msg = "دسترسی به این نشانی مسدود یا نامعتبر است."
-        repo.updateNewsSourceStatus(source.id, System.currentTimeMillis(), msg)
+      val host = runCatching { URI(validatedUrl).host.orEmpty() }.getOrDefault("")
+      if (host.isBlank() || !isResolvedHostSafe(host)) {
+        val msg = "عدم دسترسی به میزبان؛ اتصال اینترنت یا نشانی فید را بررسی کنید."
+        safeUpdateSourceStatus(repo, source.id, System.currentTimeMillis(), msg)
         return@withContext Result.failure(IllegalArgumentException(msg))
       }
 
-      runCatching {
+      try {
         val req =
           Request.Builder()
             .url(validatedUrl)
@@ -93,45 +139,76 @@ object NewsRepository {
             throw IllegalStateException("خطای سرور (${resp.code})")
           }
           val body = resp.body ?: throw IllegalStateException("پاسخ فید خالی است.")
-          val parsed = body.byteStream().use { RssAtomParser.parse(it) }
+          val rawBytes = body.byteStream().use { readBytesCapped(it, MAX_FEED_BYTES) }
+          if (rawBytes.isEmpty()) {
+            throw IllegalStateException("پاسخ فید خالی است.")
+          }
+          val parsed = ByteArrayInputStream(rawBytes).use { RssAtomParser.parse(it) }
+          if (parsed.isEmpty()) {
+            val msg = "خبری در این فید یافت نشد."
+            safeUpdateSourceStatus(repo, source.id, System.currentTimeMillis(), msg)
+            return@withContext Result.success(0)
+          }
           var added = 0
           for (item in parsed) {
+            if (item.title.isBlank()) continue
+            val safeImage =
+              if (item.imageUrl.isNotBlank() && validatePublicFeedUrl(item.imageUrl).isSuccess) {
+                item.imageUrl
+              } else {
+                ""
+              }
             val inserted =
-              repo.insertNewsArticleIgnore(
-                NewsArticleEntity(
-                  dedupKey = item.dedupKey,
-                  sourceId = source.id,
-                  sourceTitle = source.title,
-                  title = item.title,
-                  summary = item.summary,
-                  contentText = item.contentText,
-                  linkUrl = item.linkUrl,
-                  imageUrl = item.imageUrl,
-                  categoryId = source.categoryId,
-                  publishedAt = item.publishedAtMillis,
+              runCatching {
+                repo.insertNewsArticleIgnore(
+                  NewsArticleEntity(
+                    dedupKey = item.dedupKey,
+                    sourceId = source.id,
+                    sourceTitle = source.title.ifBlank { "منبع خبری" },
+                    title = item.title,
+                    summary = item.summary,
+                    contentText = item.contentText,
+                    linkUrl = item.linkUrl,
+                    imageUrl = safeImage,
+                    categoryId = source.categoryId.ifBlank { NewsCategory.LABOR_LAW.id },
+                    publishedAt = item.publishedAtMillis,
+                  )
                 )
-              )
+              }.getOrDefault(-1L)
             if (inserted != -1L) added++
           }
-          repo.updateNewsSourceStatus(
+          safeUpdateSourceStatus(
+            repo,
             source.id,
             System.currentTimeMillis(),
-            "موفق • ${parsed.size} خبر بررسی شد (${added} جدید)",
+            "موفق • ${parsed.size} خبر بررسی شد ($added جدید)",
           )
-          added
+          Result.success(added)
         }
-      }.onFailure { err ->
-        repo.updateNewsSourceStatus(
-          source.id,
-          System.currentTimeMillis(),
-          err.message ?: "خطا در دریافت فید",
-        )
+      } catch (ce: CancellationException) {
+        throw ce
+      } catch (err: Throwable) {
+        val msg = friendlyErrorMessage(err)
+        safeUpdateSourceStatus(repo, source.id, System.currentTimeMillis(), msg)
+        Result.failure(IllegalStateException(msg, err))
       }
     }
 
   suspend fun refreshAllEnabled(repo: SabttimeOfflineRepository): FeedRefreshSummary =
     withContext(Dispatchers.IO) {
-      val sources = repo.getEnabledNewsSources()
+      val sources =
+        try {
+          repo.getEnabledNewsSources()
+        } catch (ce: CancellationException) {
+          throw ce
+        } catch (err: Throwable) {
+          return@withContext FeedRefreshSummary(
+            sourcesAttempted = 0,
+            sourcesSucceeded = 0,
+            newArticlesAdded = 0,
+            errors = listOf(friendlyErrorMessage(err)),
+          )
+        }
       var succeeded = 0
       var added = 0
       val errors = mutableListOf<String>()
@@ -141,7 +218,7 @@ object NewsRepository {
           succeeded++
           added += it
         }.onFailure {
-          errors.add("${src.title}: ${it.message ?: "خطا"}")
+          errors.add("${src.title}: ${friendlyErrorMessage(it)}")
         }
       }
       FeedRefreshSummary(

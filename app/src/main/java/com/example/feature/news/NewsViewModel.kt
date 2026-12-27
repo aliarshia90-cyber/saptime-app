@@ -10,9 +10,11 @@ import com.example.data.local.SabttimeDatabase
 import com.example.data.local.entity.NewsArticleEntity
 import com.example.data.local.entity.NewsSourceEntity
 import com.example.data.repository.SabttimeOfflineRepository
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
@@ -26,6 +28,7 @@ data class NewsUiState(
   val bookmarkedOnly: Boolean = false,
   val isRefreshing: Boolean = false,
   val statusMessage: String? = null,
+  val lastErrorMessage: String? = null,
 )
 
 class NewsViewModel(application: Application) : AndroidViewModel(application) {
@@ -37,22 +40,40 @@ class NewsViewModel(application: Application) : AndroidViewModel(application) {
   private val bookmarkedOnly = MutableStateFlow(false)
   private val isRefreshing = MutableStateFlow(false)
   private val statusMessage = MutableStateFlow<String?>(null)
+  private val lastErrorMessage = MutableStateFlow<String?>(null)
 
   private val filterState =
     combine(selectedCategory, sortOrder, searchQuery, bookmarkedOnly) { cat, sort, q, bm ->
       Triple(Pair(cat, sort), q, bm)
     }
 
+  private val metaState =
+    combine(isRefreshing, statusMessage, lastErrorMessage) { refreshing, msg, err ->
+      Triple(refreshing, msg, err)
+    }
+
+  private val safeArticlesFlow =
+    repo.allNewsArticles.catch { err ->
+      lastErrorMessage.value = "خطا در خواندن کش اخبار: ${err.message ?: "خطای پایگاه داده"}"
+      emit(emptyList())
+    }
+
+  private val safeSourcesFlow =
+    repo.allNewsSources.catch { err ->
+      lastErrorMessage.value = "خطا در خواندن منابع خبری: ${err.message ?: "خطای پایگاه داده"}"
+      emit(emptyList())
+    }
+
   val uiState: StateFlow<NewsUiState> =
     combine(
-      repo.allNewsArticles,
-      repo.allNewsSources,
+      safeArticlesFlow,
+      safeSourcesFlow,
       filterState,
-      isRefreshing,
-      statusMessage,
-    ) { articles, sources, filter, refreshing, msg ->
+      metaState,
+    ) { articles, sources, filter, meta ->
       val (catSort, q, bm) = filter
       val (cat, sort) = catSort
+      val (refreshing, msg, err) = meta
       val normalizedQ = q.trim().lowercase()
 
       var list =
@@ -89,6 +110,7 @@ class NewsViewModel(application: Application) : AndroidViewModel(application) {
         bookmarkedOnly = bm,
         isRefreshing = refreshing,
         statusMessage = msg,
+        lastErrorMessage = err,
       )
     }.stateIn(
       scope = viewModelScope,
@@ -116,15 +138,33 @@ class NewsViewModel(application: Application) : AndroidViewModel(application) {
     statusMessage.value = null
   }
 
+  fun clearError() {
+    lastErrorMessage.value = null
+  }
+
   fun toggleBookmark(article: NewsArticleEntity) {
     viewModelScope.launch {
-      repo.setNewsBookmarked(article.id, !article.isBookmarked)
+      try {
+        repo.setNewsBookmarked(article.id, !article.isBookmarked)
+      } catch (ce: CancellationException) {
+        throw ce
+      } catch (_: Throwable) {
+        statusMessage.value = "ذخیره نشانه‌گذاری ناموفق بود."
+      }
     }
   }
 
   fun markRead(article: NewsArticleEntity) {
     if (!article.isRead) {
-      viewModelScope.launch { repo.markNewsRead(article.id) }
+      viewModelScope.launch {
+        try {
+          repo.markNewsRead(article.id)
+        } catch (ce: CancellationException) {
+          throw ce
+        } catch (_: Throwable) {
+          // Non-fatal
+        }
+      }
     }
   }
 
@@ -132,14 +172,36 @@ class NewsViewModel(application: Application) : AndroidViewModel(application) {
     if (isRefreshing.value) return
     viewModelScope.launch {
       isRefreshing.value = true
-      val summary = NewsRepository.refreshAllEnabled(repo)
-      isRefreshing.value = false
-      statusMessage.value =
+      lastErrorMessage.value = null
+      try {
+        val summary = NewsRepository.refreshAllEnabled(repo)
         when {
-          summary.sourcesAttempted == 0 -> "هنوز منبع خبری فعالی ثبت نشده است. از دکمه تنظیمات منابع یک فید RSS/Atom اضافه کنید."
-          summary.errors.isEmpty() -> "${summary.sourcesSucceeded} منبع بررسی شد؛ ${summary.newArticlesAdded} خبر جدید ذخیره شد."
-          else -> "${summary.sourcesSucceeded} از ${summary.sourcesAttempted} منبع موفق بود (${summary.newArticlesAdded} جدید). خطا: ${summary.errors.first()}"
+          summary.sourcesAttempted == 0 && summary.errors.isEmpty() -> {
+            statusMessage.value =
+              "هنوز منبع خبری فعالی ثبت نشده است. از دکمه تنظیمات منابع یک فید RSS/Atom اضافه کنید."
+          }
+          summary.errors.isEmpty() -> {
+            lastErrorMessage.value = null
+            statusMessage.value =
+              "${summary.sourcesSucceeded} منبع بررسی شد؛ ${summary.newArticlesAdded} خبر جدید ذخیره شد."
+          }
+          else -> {
+            val detail = summary.errors.first()
+            lastErrorMessage.value =
+              if (summary.sourcesSucceeded == 0) "دریافت اخبار ناموفق بود: $detail"
+              else "${summary.sourcesSucceeded} از ${summary.sourcesAttempted} منبع موفق بود. خطا: $detail"
+            statusMessage.value = lastErrorMessage.value
+          }
         }
+      } catch (ce: CancellationException) {
+        throw ce
+      } catch (err: Throwable) {
+        val msg = "خطا در دریافت اخبار: ${err.message ?: "اتصال اینترنت را بررسی کنید."}"
+        lastErrorMessage.value = msg
+        statusMessage.value = msg
+      } finally {
+        isRefreshing.value = false
+      }
     }
   }
 
@@ -156,7 +218,9 @@ class NewsViewModel(application: Application) : AndroidViewModel(application) {
     }
     viewModelScope.launch {
       val cleanUrl = validated.getOrThrow()
-      runCatching {
+      isRefreshing.value = true
+      lastErrorMessage.value = null
+      try {
         val id =
           repo.saveNewsSource(
             NewsSourceEntity(
@@ -167,7 +231,6 @@ class NewsViewModel(application: Application) : AndroidViewModel(application) {
               isUserAdded = true,
             )
           )
-        isRefreshing.value = true
         val fetchRes =
           NewsRepository.refreshSource(
             repo,
@@ -179,35 +242,60 @@ class NewsViewModel(application: Application) : AndroidViewModel(application) {
               isEnabled = true,
             ),
           )
-        isRefreshing.value = false
         fetchRes.onSuccess { added ->
+          lastErrorMessage.value = null
           statusMessage.value = "منبع «$cleanTitle» اضافه شد ($added خبر جدید دریافت شد)."
         }.onFailure { err ->
-          statusMessage.value = "منبع ذخیره شد، اما دریافت فید ناموفق بود: ${err.message}"
+          val msg = "منبع ذخیره شد، اما دریافت فید ناموفق بود: ${err.message ?: "خطای شبکه"}"
+          lastErrorMessage.value = msg
+          statusMessage.value = msg
         }
-      }.onFailure {
+      } catch (ce: CancellationException) {
+        throw ce
+      } catch (_: Throwable) {
         statusMessage.value = "این نشانی قبلاً ثبت شده یا خطا رخ داده است."
+      } finally {
+        isRefreshing.value = false
       }
     }
   }
 
   fun toggleSourceEnabled(source: NewsSourceEntity) {
     viewModelScope.launch {
-      repo.saveNewsSource(source.copy(isEnabled = !source.isEnabled))
+      try {
+        repo.saveNewsSource(source.copy(isEnabled = !source.isEnabled))
+      } catch (ce: CancellationException) {
+        throw ce
+      } catch (_: Throwable) {
+        statusMessage.value = "تغییر وضعیت منبع ناموفق بود."
+      }
     }
   }
 
   fun deleteSource(source: NewsSourceEntity) {
     viewModelScope.launch {
-      repo.deleteNewsSource(source.id)
-      statusMessage.value = "منبع «${source.title}» حذف شد."
+      try {
+        repo.deleteNewsSource(source.id)
+        statusMessage.value = "منبع «${source.title}» حذف شد."
+      } catch (ce: CancellationException) {
+        throw ce
+      } catch (_: Throwable) {
+        statusMessage.value = "حذف منبع ناموفق بود."
+      }
     }
   }
 
   fun clearCache() {
     viewModelScope.launch {
-      repo.clearNewsCache()
-      statusMessage.value = "کش اخبار غیرنشانه‌گذاری‌شده پاک شد."
+      try {
+        repo.clearNewsCache()
+        lastErrorMessage.value = null
+        statusMessage.value = "کش اخبار غیرنشانه‌گذاری‌شده پاک شد."
+      } catch (ce: CancellationException) {
+        throw ce
+      } catch (_: Throwable) {
+        statusMessage.value = "پاک‌سازی کش ناموفق بود."
+      }
     }
   }
 }
