@@ -67,6 +67,15 @@ class SabttimeOfflineRepository(private val db: SabttimeDatabase) {
         )
       )
     }
+    if (newsDao.countSources() == 0) {
+      seedBuiltInNewsSources()
+    }
+  }
+
+  suspend fun seedBuiltInNewsSources() {
+    com.example.core.news.DefaultNewsSources.builtInSources.forEach { src ->
+      newsDao.insertSourceIgnore(src)
+    }
   }
 
   suspend fun saveShift(shift: WorkShiftEntity): Long = shiftDao.upsertShift(shift)
@@ -255,7 +264,72 @@ class SabttimeOfflineRepository(private val db: SabttimeDatabase) {
 
   suspend fun markNewsRead(id: Long) = newsDao.markRead(id)
 
+  suspend fun insertNewsSourceIgnore(source: com.example.data.local.entity.NewsSourceEntity): Long =
+    newsDao.insertSourceIgnore(source)
+
   suspend fun clearNewsCache() = newsDao.clearUnbookmarkedCache()
+
+  // --- Payroll Pro v5: Flexible Items, Seniority, Loans & Company Policies ---
+  private val payrollItemDao = db.payrollItemDao()
+  private val seniorityDao = db.seniorityDao()
+  private val loanDao = db.loanDao()
+  private val companyWorkPolicyDao = db.companyWorkPolicyDao()
+
+  val allPayrollItems = payrollItemDao.observeAll()
+  val allSeniorityRecords = seniorityDao.observeAll()
+  val allCompanyLoans = loanDao.observeAllLoans()
+  val allLoanInstallments = loanDao.observeAllInstallments()
+  val allCompanyWorkPolicies = companyWorkPolicyDao.observeAll()
+
+  fun observePayrollItemsForMonth(monthKey: String) = payrollItemDao.observeForMonth(monthKey)
+
+  suspend fun getPayrollItemsForMonth(monthKey: String) = payrollItemDao.getForMonth(monthKey)
+
+  suspend fun countPayrollItemsForMonth(monthKey: String) = payrollItemDao.countForMonth(monthKey)
+
+  suspend fun savePayrollItem(item: com.example.data.local.entity.PayrollItemEntity): Long =
+    payrollItemDao.upsert(item)
+
+  suspend fun insertPayrollItemsIgnore(items: List<com.example.data.local.entity.PayrollItemEntity>) =
+    payrollItemDao.insertAllIgnore(items)
+
+  suspend fun deletePayrollItem(id: Long) = payrollItemDao.delete(id)
+
+  suspend fun getSeniorityByDedupKey(dedupKey: String) = seniorityDao.getByDedupKey(dedupKey)
+
+  suspend fun saveSeniorityRecord(record: com.example.data.local.entity.SeniorityRecordEntity): Long =
+    seniorityDao.upsert(record)
+
+  suspend fun deleteSeniorityRecord(id: Long) = seniorityDao.delete(id)
+
+  suspend fun getActiveAutoDeductLoans() = loanDao.getActiveAutoDeductLoans()
+
+  suspend fun getLoanById(id: Long) = loanDao.getLoanById(id)
+
+  suspend fun saveLoan(loan: com.example.data.local.entity.LoanEntity): Long =
+    loanDao.upsertLoan(loan)
+
+  suspend fun deleteLoanWithInstallments(loanId: Long) {
+    loanDao.deleteInstallmentsForLoan(loanId)
+    loanDao.deleteLoan(loanId)
+  }
+
+  suspend fun getInstallmentsForLoan(loanId: Long) = loanDao.getInstallmentsForLoan(loanId)
+
+  suspend fun getInstallmentByDedupKey(dedupKey: String) = loanDao.getInstallmentByDedupKey(dedupKey)
+
+  suspend fun insertLoanInstallmentIgnore(item: com.example.data.local.entity.LoanInstallmentEntity): Long =
+    loanDao.insertInstallmentIgnore(item)
+
+  fun observeCompanyWorkPolicy(companyId: Long) = companyWorkPolicyDao.observeForCompany(companyId)
+
+  suspend fun getCompanyWorkPolicy(companyId: Long) = companyWorkPolicyDao.getForCompany(companyId)
+
+  suspend fun saveCompanyWorkPolicy(policy: com.example.data.local.entity.CompanyWorkPolicyEntity) =
+    companyWorkPolicyDao.upsert(policy)
+
+  suspend fun deleteCompanyWorkPolicy(companyId: Long) =
+    companyWorkPolicyDao.deleteForCompany(companyId)
 }
 
 

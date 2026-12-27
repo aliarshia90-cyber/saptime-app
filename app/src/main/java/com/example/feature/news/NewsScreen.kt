@@ -96,6 +96,10 @@ fun NewsScreen(
   var showSourcesDialog by remember { mutableStateOf(false) }
   var selectedArticle by remember { mutableStateOf<NewsArticleEntity?>(null) }
 
+  LaunchedEffect(Unit) {
+    viewModel.bootstrapIfNeeded()
+  }
+
   LaunchedEffect(uiState.statusMessage) {
     uiState.statusMessage?.let { msg ->
       onShowMessage(msg)
@@ -111,6 +115,8 @@ fun NewsScreen(
       onAddSource = viewModel::addSource,
       onToggleSource = viewModel::toggleSourceEnabled,
       onDeleteSource = viewModel::deleteSource,
+      onRestoreBuiltInSources = viewModel::restoreBuiltInSources,
+      onImportRemoteManifest = viewModel::importRemoteFeedManifest,
       onClearCache = viewModel::clearCache,
       onSaveAutoRefresh = onSaveAutoRefresh,
       onDismiss = { showSourcesDialog = false },
@@ -174,9 +180,12 @@ fun NewsScreen(
             ) {
               Icon(Icons.Rounded.Newspaper, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
               Column {
-                Text("خبرخوان مستقل RSS / Atom", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                Text("خبرخوان هوشمند RSS / Atom", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                val updatedLabel =
+                  if (uiState.lastUpdatedMillis > 0L) " • آخرین دریافت: ${formatTimestampJalali(uiState.lastUpdatedMillis)}"
+                  else ""
                 Text(
-                  text = "${PersianDigits.formatInt(uiState.sources.count { it.isEnabled })} منبع فعال • ${PersianDigits.formatInt(uiState.articles.size)} خبر",
+                  text = "${PersianDigits.formatInt(uiState.sources.count { it.isEnabled })} منبع فعال • ${PersianDigits.formatInt(uiState.articles.size)} خبر$updatedLabel",
                   style = MaterialTheme.typography.bodySmall,
                   color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -326,9 +335,9 @@ fun NewsScreen(
               Text(
                 text =
                   if (uiState.sources.isEmpty())
-                    "برای جلوگیری از منابع نامعتبر یا غیرواقعی، هیچ فید فرضی پیش‌فرض قرار نگرفته است. نشانی واقعی فید RSS/Atom خبرگزاری‌ها یا مراجع رسمی را از بخش «مدیریت منابع» اضافه کنید."
+                    "منابع خبری معتبر کار، حقوق و اقتصاد به‌صورت خودکار قابل بارگذاری هستند. روی دکمه «مدیریت منابع» بزنید یا منابع پیش‌فرض را بازگردانی کنید."
                   else
-                    "فیلتر یا عبارت جستجو را تغییر دهید یا دکمه به‌روزرسانی را بزنید.",
+                    "در حال دریافت یا بدون نتیجه برای این فیلتر. در صورت اتصال به اینترنت روی «به‌روزرسانی» یا «تلاش مجدد» بزنید.",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
               )

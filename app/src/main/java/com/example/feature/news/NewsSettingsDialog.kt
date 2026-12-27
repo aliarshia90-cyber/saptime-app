@@ -46,12 +46,15 @@ fun NewsSourcesSettingsDialog(
   onAddSource: (String, String, NewsCategory) -> Unit,
   onToggleSource: (NewsSourceEntity) -> Unit,
   onDeleteSource: (NewsSourceEntity) -> Unit,
+  onRestoreBuiltInSources: () -> Unit = {},
+  onImportRemoteManifest: (String) -> Unit = {},
   onClearCache: () -> Unit,
   onSaveAutoRefresh: (Boolean, Int) -> Unit,
   onDismiss: () -> Unit,
 ) {
   var title by remember { mutableStateOf("") }
   var feedUrl by remember { mutableStateOf("") }
+  var remoteConfigUrl by remember { mutableStateOf("") }
   var category by remember { mutableStateOf(NewsCategory.LABOR_LAW) }
 
   AlertDialog(
@@ -174,6 +177,35 @@ fun NewsSourcesSettingsDialog(
               }
             }
           }
+        }
+
+        OutlinedButton(
+          onClick = onRestoreBuiltInSources,
+          modifier = Modifier.fillMaxWidth().height(48.dp).testTag("news_restore_defaults_button"),
+        ) {
+          Text("بازگردانی منابع خبری پیش‌فرض معتبر")
+        }
+
+        HorizontalDivider()
+        Text(
+          "به‌روزرسانی فهرست منابع از راه دور (اختیاری):",
+          style = MaterialTheme.typography.labelLarge,
+          fontWeight = FontWeight.Bold,
+        )
+        OutlinedTextField(
+          value = remoteConfigUrl,
+          onValueChange = { remoteConfigUrl = it },
+          label = { Text("نشانی JSON فهرست فیدها (https://...)") },
+          singleLine = true,
+          modifier = Modifier.fillMaxWidth().testTag("news_remote_config_input"),
+        )
+        OutlinedButton(
+          onClick = {
+            if (remoteConfigUrl.isNotBlank()) onImportRemoteManifest(remoteConfigUrl.trim())
+          },
+          modifier = Modifier.fillMaxWidth().height(48.dp),
+        ) {
+          Text("دریافت و افزودن منابع از نشانی JSON")
         }
 
         OutlinedButton(onClick = onClearCache, modifier = Modifier.fillMaxWidth().height(48.dp)) {

@@ -71,6 +71,7 @@ data class SabttimeUiState(
   val activeRole: com.example.data.local.entity.UserRole = com.example.data.local.entity.UserRole.ADMIN,
   val newsAutoRefreshEnabled: Boolean = false,
   val newsRefreshIntervalMinutes: Int = 180,
+  val currencyUnit: com.example.core.currency.CurrencyUnit = com.example.core.currency.CurrencyUnit.RIAL,
   val lockedProPrompt: LockedProPrompt? = null,
 ) {
   val isPatternLockEnabled: Boolean
@@ -207,8 +208,15 @@ class SabttimeViewModel(application: Application) : AndroidViewModel(application
             activeRole = com.example.data.local.entity.UserRole.fromName(prefs.activeRoleName),
             newsAutoRefreshEnabled = prefs.newsAutoRefreshEnabled,
             newsRefreshIntervalMinutes = prefs.newsRefreshIntervalMinutes,
+            currencyUnit = com.example.core.currency.CurrencyUnit.fromId(prefs.currencyUnit),
           )
         }
+        com.example.core.currency.CurrencyManager.setUnitById(prefs.currencyUnit)
+        com.example.core.news.NewsWorkScheduler.syncSchedule(
+          appContext,
+          prefs.newsAutoRefreshEnabled,
+          prefs.newsRefreshIntervalMinutes,
+        )
       }
     }
 
@@ -437,7 +445,24 @@ class SabttimeViewModel(application: Application) : AndroidViewModel(application
     _uiState.update {
       it.copy(newsAutoRefreshEnabled = enabled, newsRefreshIntervalMinutes = intervalMinutes)
     }
+    com.example.core.news.NewsWorkScheduler.syncSchedule(appContext, enabled, intervalMinutes)
     viewModelScope.launch { prefsRepository.setNewsAutoRefresh(enabled, intervalMinutes) }
+  }
+
+  fun setCurrencyUnit(unit: com.example.core.currency.CurrencyUnit) {
+    com.example.core.currency.CurrencyManager.setUnit(unit)
+    _uiState.update { it.copy(currencyUnit = unit) }
+    viewModelScope.launch {
+      prefsRepository.setCurrencyUnit(unit.id)
+      com.example.data.local.SabttimeDatabase.getInstance(appContext).auditLogDao().insert(
+        com.example.data.local.entity.AuditLogEntity(
+          action = "CURRENCY_CHANGED",
+          actorRole = _uiState.value.activeRole.name,
+          targetType = "SETTINGS",
+          summary = "تغییر واحد پول نمایشی به «${unit.labelFa}»",
+        )
+      )
+    }
   }
 
   fun onMyketPurchaseVerified(verified: MyketPurchaseResult.Verified) {

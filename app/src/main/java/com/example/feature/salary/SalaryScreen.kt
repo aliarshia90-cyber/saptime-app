@@ -221,6 +221,20 @@ fun SalaryScreen(
               onShowMessage = onShowMessage,
             )
           }
+          item {
+            PayrollItemsEditorCard(
+              monthKey = uiState.config.monthKey,
+              baseSalaryRial = b.baseSalary,
+              onShowMessage = onShowMessage,
+            )
+          }
+          item {
+            SeniorityAndLoansCard(
+              monthKey = uiState.config.monthKey,
+              baseSalaryRial = b.baseSalary,
+              onShowMessage = onShowMessage,
+            )
+          }
         }
 
         // 3. Ordered Vertical Form: Section 1 — Base & Overtime Rate

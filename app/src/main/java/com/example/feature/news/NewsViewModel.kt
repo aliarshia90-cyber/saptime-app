@@ -29,6 +29,7 @@ data class NewsUiState(
   val isRefreshing: Boolean = false,
   val statusMessage: String? = null,
   val lastErrorMessage: String? = null,
+  val lastUpdatedMillis: Long = 0L,
 )
 
 class NewsViewModel(application: Application) : AndroidViewModel(application) {
@@ -111,12 +112,73 @@ class NewsViewModel(application: Application) : AndroidViewModel(application) {
         isRefreshing = refreshing,
         statusMessage = msg,
         lastErrorMessage = err,
+        lastUpdatedMillis = sources.maxOfOrNull { it.lastFetchedAt } ?: 0L,
       )
     }.stateIn(
       scope = viewModelScope,
       started = SharingStarted.WhileSubscribed(5000),
       initialValue = NewsUiState(),
     )
+
+  private var autoBootstrapAttempted = false
+
+  fun bootstrapIfNeeded() {
+    if (autoBootstrapAttempted) return
+    autoBootstrapAttempted = true
+    viewModelScope.launch {
+      try {
+        repo.ensureInitialDefaults()
+        val enabled = repo.getEnabledNewsSources()
+        if (enabled.isNotEmpty() && uiState.value.articles.isEmpty()) {
+          refreshAll()
+        }
+      } catch (ce: CancellationException) {
+        throw ce
+      } catch (_: Throwable) {
+        // Non-fatal offline boot
+      }
+    }
+  }
+
+  fun restoreBuiltInSources() {
+    viewModelScope.launch {
+      try {
+        repo.seedBuiltInNewsSources()
+        statusMessage.value = "منابع پیش‌فرض معتبر دوباره اضافه شدند."
+      } catch (ce: CancellationException) {
+        throw ce
+      } catch (_: Throwable) {
+        statusMessage.value = "خطا در افزودن منابع پیش‌فرض."
+      }
+    }
+  }
+
+  fun importRemoteFeedManifest(configUrl: String) {
+    viewModelScope.launch {
+      isRefreshing.value = true
+      lastErrorMessage.value = null
+      try {
+        val res = com.example.core.news.DefaultNewsSources.fetchRemoteSources(configUrl)
+        res.onSuccess { list ->
+          var added = 0
+          list.forEach { src ->
+            if (repo.insertNewsSourceIgnore(src) != -1L) added++
+          }
+          statusMessage.value =
+            if (list.isEmpty()) "هیچ منبع معتبری در فایل تنظیمات یافت نشد."
+            else "فهرست از راه دور بررسی شد؛ $added منبع جدید افزوده شد."
+        }.onFailure { err ->
+          val msg = "دریافت فهرست منابع ناموفق بود: ${err.message ?: "خطای شبکه"}"
+          lastErrorMessage.value = msg
+          statusMessage.value = msg
+        }
+      } catch (ce: CancellationException) {
+        throw ce
+      } finally {
+        isRefreshing.value = false
+      }
+    }
+  }
 
   fun setCategory(category: NewsCategory) {
     selectedCategory.value = category

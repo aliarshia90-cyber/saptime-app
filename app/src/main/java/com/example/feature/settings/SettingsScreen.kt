@@ -99,6 +99,7 @@ fun SettingsScreen(
   onClearPatternLock: () -> Unit,
   onToggleBiometric: (Boolean) -> Unit = {},
   onSelectRole: (UserRole) -> Unit = {},
+  onSelectCurrencyUnit: (com.example.core.currency.CurrencyUnit) -> Unit = {},
   onSetSupervisorPassword: (String) -> Unit,
   onClearSupervisorPassword: () -> Unit,
   onSelectSupervisorCardLayout: (SupervisorCardLayout) -> Unit,
@@ -152,6 +153,34 @@ fun SettingsScreen(
                 onCheckedChange = { onToggleMusicMute() },
                 modifier = Modifier.testTag("settings_quick_music_switch"),
               )
+            }
+            HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.28f))
+            Row(
+              modifier = Modifier.fillMaxWidth(),
+              verticalAlignment = Alignment.CenterVertically,
+              horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+              Column(modifier = Modifier.weight(1f)) {
+                Text("واحد پول نمایشی", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                Text(
+                  text = "مقادیر دقیق در پایگاه‌داده ریال می‌مانند و نمایش بدون خطای تبدیل تغییر می‌کند",
+                  style = MaterialTheme.typography.bodySmall,
+                  color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+              }
+              Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                com.example.core.currency.CurrencyUnit.entries.forEach { unit ->
+                  FilterChip(
+                    selected = uiState.currencyUnit == unit,
+                    onClick = {
+                      onSelectCurrencyUnit(unit)
+                      onShowMessage("واحد پول به «${unit.labelFa}» تغییر کرد.")
+                    },
+                    label = { Text(unit.labelFa) },
+                    modifier = Modifier.testTag("currency_chip_${unit.id.lowercase()}"),
+                  )
+                }
+              }
             }
           }
         }

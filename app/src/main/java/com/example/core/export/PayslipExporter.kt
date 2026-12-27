@@ -154,11 +154,21 @@ object PayslipExporter {
     attendanceSummary: PeriodAttendanceSummary,
     monthName: String,
   ): List<Pair<String, String>> {
+    val today = JalaliCalendar.today()
     val lines = mutableListOf<Pair<String, String>>()
     lines += "اپلیکیشن" to "ثبتایم (SABTTIME) - ${EditionConfig.CREATOR_NAME}"
+    lines += "تاریخ صدور" to "${PersianDigits.formatInt(today.day)} ${today.monthName} ${PersianDigits.formatInt(today.year)}"
+    lines += "واحد پول" to com.example.core.currency.CurrencyManager.activeUnit.labelFa
     lines += "دوره فیش" to "$monthName ${PersianDigits.formatInt(config.jalaliYear)}"
     lines += "مجموع کارکرد" to "${PersianDigits.formatMinutesAsHoursMinutes(attendanceSummary.totalWorkedMinutes)} ساعت"
+    lines += "روزهای حضور" to "${PersianDigits.formatInt(attendanceSummary.presentDays)} روز"
     lines += "مجموع اضافه‌کاری" to "${PersianDigits.formatMinutesAsHoursMinutes(attendanceSummary.totalOvertimeMinutes)} ساعت"
+    if (attendanceSummary.totalHolidayMinutes > 0 || breakdown.holidayWorkPay > java.math.BigDecimal.ZERO) {
+      lines += "مجموع تعطیل‌کاری" to "${PersianDigits.formatMinutesAsHoursMinutes(attendanceSummary.totalHolidayMinutes)} ساعت (${PayrollCalculator.formatRial(breakdown.holidayWorkPay)})"
+    }
+    if (attendanceSummary.missionDays > 0) {
+      lines += "روزهای مأموریت" to "${PersianDigits.formatInt(attendanceSummary.missionDays)} روز"
+    }
     lines += "نرخ ساعتی عادی" to PayrollCalculator.formatRial(breakdown.normalHourlyRate)
     lines += "نرخ ساعتی اضافه‌کاری" to PayrollCalculator.formatRial(breakdown.overtimeHourlyRate)
     lines += "حقوق پایه" to PayrollCalculator.formatRial(breakdown.baseSalary)
@@ -172,7 +182,7 @@ object PayslipExporter {
     lines += "پاداش / عیدی / سنوات" to PayrollCalculator.formatRial(breakdown.bonus + breakdown.eidBonus + breakdown.severancePay)
     lines += "مأموریت و سایر مزایا" to PayrollCalculator.formatRial(breakdown.missionAllowance + breakdown.otherBenefits)
     customItems.filter { it.isBenefit }.forEach {
-      lines += "مزیت: ${it.title}" to if (it.isPercentage) "${PersianDigits.convert(it.valueStr)}٪" else "${PersianDigits.convert(it.valueStr)} ریال"
+      lines += "مزیت: ${it.title}" to if (it.isPercentage) "${PersianDigits.convert(it.valueStr)}٪" else com.example.core.currency.CurrencyManager.formatRialString(it.valueStr)
     }
     lines += "جمع ناخالص و مزایا" to PayrollCalculator.formatRial(breakdown.grossPay)
     lines += "بیمه تأمین اجتماعی" to PayrollCalculator.formatRial(breakdown.socialSecurityDeduction)
@@ -180,7 +190,7 @@ object PayslipExporter {
     lines += "کسر غیبت و تأخیر" to PayrollCalculator.formatRial(breakdown.absenceDeduction + breakdown.latenessDeduction)
     lines += "مساعده، وام و سایر کسورات" to PayrollCalculator.formatRial(breakdown.advanceSalaryDeduction + breakdown.loanInstallmentDeduction + breakdown.otherDeductions)
     customItems.filter { !it.isBenefit }.forEach {
-      lines += "کسر: ${it.title}" to if (it.isPercentage) "${PersianDigits.convert(it.valueStr)}٪" else "${PersianDigits.convert(it.valueStr)} ریال"
+      lines += "کسر: ${it.title}" to if (it.isPercentage) "${PersianDigits.convert(it.valueStr)}٪" else com.example.core.currency.CurrencyManager.formatRialString(it.valueStr)
     }
     lines += "جمع کسورات" to PayrollCalculator.formatRial(breakdown.totalDeductions)
     lines += "خالص دریافتی" to PayrollCalculator.formatRial(breakdown.netPay)

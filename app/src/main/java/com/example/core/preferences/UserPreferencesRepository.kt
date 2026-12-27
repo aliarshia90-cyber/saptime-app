@@ -94,6 +94,8 @@ data class UserPreferences(
   val activeRoleName: String = "ADMIN",
   val newsAutoRefreshEnabled: Boolean = false,
   val newsRefreshIntervalMinutes: Int = 180,
+  val currencyUnit: String = "RIAL",
+  val remoteNewsConfigUrl: String = "",
 ) {
   val isPatternLockEnabled: Boolean
     get() = patternLockHash.isNotBlank()
@@ -130,6 +132,8 @@ class UserPreferencesRepository(private val context: Context) {
     val ACTIVE_ROLE_NAME = stringPreferencesKey("active_role_name")
     val NEWS_AUTO_REFRESH_ENABLED = booleanPreferencesKey("news_auto_refresh_enabled")
     val NEWS_REFRESH_INTERVAL_MIN = androidx.datastore.preferences.core.intPreferencesKey("news_refresh_interval_min")
+    val CURRENCY_UNIT = stringPreferencesKey("currency_unit")
+    val REMOTE_NEWS_CONFIG_URL = stringPreferencesKey("remote_news_config_url")
   }
 
   val userPreferencesFlow: Flow<UserPreferences> =
@@ -172,6 +176,8 @@ class UserPreferencesRepository(private val context: Context) {
           activeRoleName = prefs[Keys.ACTIVE_ROLE_NAME] ?: "ADMIN",
           newsAutoRefreshEnabled = prefs[Keys.NEWS_AUTO_REFRESH_ENABLED] ?: false,
           newsRefreshIntervalMinutes = prefs[Keys.NEWS_REFRESH_INTERVAL_MIN] ?: 180,
+          currencyUnit = prefs[Keys.CURRENCY_UNIT] ?: "RIAL",
+          remoteNewsConfigUrl = prefs[Keys.REMOTE_NEWS_CONFIG_URL] ?: "",
         )
       }
       .flowOn(Dispatchers.IO)
@@ -348,6 +354,19 @@ class UserPreferencesRepository(private val context: Context) {
         prefs[Keys.NEWS_AUTO_REFRESH_ENABLED] = enabled
         prefs[Keys.NEWS_REFRESH_INTERVAL_MIN] = intervalMinutes.coerceIn(30, 1440)
       }
+    }
+  }
+
+  suspend fun setCurrencyUnit(unitId: String) {
+    withContext(Dispatchers.IO) {
+      val safe = if (unitId.equals("TOMAN", ignoreCase = true)) "TOMAN" else "RIAL"
+      context.sabttimeDataStore.edit { prefs -> prefs[Keys.CURRENCY_UNIT] = safe }
+    }
+  }
+
+  suspend fun setRemoteNewsConfigUrl(url: String) {
+    withContext(Dispatchers.IO) {
+      context.sabttimeDataStore.edit { prefs -> prefs[Keys.REMOTE_NEWS_CONFIG_URL] = url.trim() }
     }
   }
 

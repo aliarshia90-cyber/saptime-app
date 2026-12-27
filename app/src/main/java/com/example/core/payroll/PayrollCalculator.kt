@@ -321,12 +321,8 @@ object PayrollCalculator {
     }
   }
 
-  fun formatRial(amount: BigDecimal): String {
-    val rounded = amount.setScale(0, RoundingMode.HALF_UP)
-    val symbols = DecimalFormatSymbols(Locale.US).apply { groupingSeparator = '٬' }
-    val formatter = DecimalFormat("#,##0", symbols)
-    return "${PersianDigits.convert(formatter.format(rounded))} ریال"
-  }
+  fun formatRial(amount: BigDecimal): String =
+    com.example.core.currency.CurrencyManager.format(amount)
 
   fun formatDecimalFa(amount: BigDecimal, maxDecimals: Int = 2): String {
     val scaled = amount.setScale(maxDecimals, RoundingMode.HALF_UP).stripTrailingZeros()

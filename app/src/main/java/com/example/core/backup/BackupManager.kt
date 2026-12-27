@@ -57,7 +57,7 @@ data class BackupPreview(
  * for all Sabttime Room tables with pre-restore validation & safety snapshot.
  */
 object BackupManager {
-  private const val SCHEMA_VERSION = 2
+  private const val SCHEMA_VERSION = 3
   private val BACKUP_DIR: String
     get() = "sabttime_backups${com.example.core.edition.EditionConfig.storageSuffix}"
   private val DOWNLOAD_SUBFOLDER: String
@@ -212,7 +212,9 @@ object BackupManager {
     val att = root.optJSONArray("attendanceRecords")?.length() ?: 0
     val cfg = root.optJSONArray("monthlySalaryConfigs")?.length() ?: 0
     val members = root.optJSONArray("teamMembers")?.length() ?: 0
-    val ent = EnterpriseBackupCodec.tableKeys.sumOf { root.optJSONArray(it)?.length() ?: 0 }
+    val ent =
+      (EnterpriseBackupCodec.tableKeys + PayrollProBackupCodec.tableKeys)
+        .sumOf { root.optJSONArray(it)?.length() ?: 0 }
     return BackupPreview(
       schemaVersion = version,
       totalRecords = countRecordsInJson(root),
@@ -593,6 +595,7 @@ object BackupManager {
       )
     )
     EnterpriseBackupCodec.appendEnterpriseTables(db, root)
+    PayrollProBackupCodec.appendTables(db, root)
     return root
   }
 
@@ -892,6 +895,7 @@ object BackupManager {
       }
 
       total += EnterpriseBackupCodec.restoreEnterpriseTables(db, root, clearExisting)
+      total += PayrollProBackupCodec.restoreTables(db, root, clearExisting)
     }
     return total
   }
@@ -908,7 +912,7 @@ object BackupManager {
         "teamMembers",
         "memberAttendanceRecords",
         "memberSpecialDates",
-      ) + EnterpriseBackupCodec.tableKeys
+      ) + EnterpriseBackupCodec.tableKeys + PayrollProBackupCodec.tableKeys
     var count = arrKeys.sumOf { root.optJSONArray(it)?.length() ?: 0 }
     if (root.has("prayerSettings")) count++
     return count

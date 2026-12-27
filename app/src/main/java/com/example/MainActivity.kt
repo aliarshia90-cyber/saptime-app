@@ -369,6 +369,7 @@ private fun SabttimeMainScaffold(
                   onClearPatternLock = viewModel::clearPatternLock,
                   onToggleBiometric = viewModel::setBiometricLockEnabled,
                   onSelectRole = viewModel::setActiveRole,
+                  onSelectCurrencyUnit = viewModel::setCurrencyUnit,
                   onSetSupervisorPassword = viewModel::setSupervisorPassword,
                   onClearSupervisorPassword = viewModel::clearSupervisorPassword,
                   onSelectSupervisorCardLayout = viewModel::setSupervisorCardLayout,

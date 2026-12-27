@@ -10,11 +10,15 @@ import com.example.data.local.dao.AttendanceDao
 import com.example.data.local.dao.AuditLogDao
 import com.example.data.local.dao.CalendarEventDao
 import com.example.data.local.dao.CompanyDao
+import com.example.data.local.dao.CompanyWorkPolicyDao
 import com.example.data.local.dao.LeaveDao
+import com.example.data.local.dao.LoanDao
 import com.example.data.local.dao.NewsDao
 import com.example.data.local.dao.PayrollEnterpriseDao
+import com.example.data.local.dao.PayrollItemDao
 import com.example.data.local.dao.PrayerSettingsDao
 import com.example.data.local.dao.SalaryDao
+import com.example.data.local.dao.SeniorityDao
 import com.example.data.local.dao.SupervisorDao
 import com.example.data.local.dao.UserProfileDao
 import com.example.data.local.dao.WorkShiftDao
@@ -22,17 +26,22 @@ import com.example.data.local.entity.AttendanceRecordEntity
 import com.example.data.local.entity.AuditLogEntity
 import com.example.data.local.entity.CalendarEventEntity
 import com.example.data.local.entity.CompanyEntity
+import com.example.data.local.entity.CompanyWorkPolicyEntity
 import com.example.data.local.entity.CustomSalaryItemEntity
 import com.example.data.local.entity.LaborLawRuleEntity
 import com.example.data.local.entity.LeaveRecordEntity
+import com.example.data.local.entity.LoanEntity
+import com.example.data.local.entity.LoanInstallmentEntity
 import com.example.data.local.entity.MemberAttendanceEntity
 import com.example.data.local.entity.MemberSpecialDateEntity
 import com.example.data.local.entity.MonthlySalaryConfigEntity
 import com.example.data.local.entity.NewsArticleEntity
 import com.example.data.local.entity.NewsSourceEntity
+import com.example.data.local.entity.PayrollItemEntity
 import com.example.data.local.entity.PayrollPeriodEntity
 import com.example.data.local.entity.PayrollSnapshotEntity
 import com.example.data.local.entity.PrayerSettingsEntity
+import com.example.data.local.entity.SeniorityRecordEntity
 import com.example.data.local.entity.TeamMemberEntity
 import com.example.data.local.entity.UserProfileEntity
 import com.example.data.local.entity.WorkShiftEntity
@@ -58,8 +67,13 @@ import com.example.data.local.entity.WorkShiftEntity
       AuditLogEntity::class,
       NewsSourceEntity::class,
       NewsArticleEntity::class,
+      PayrollItemEntity::class,
+      SeniorityRecordEntity::class,
+      LoanEntity::class,
+      LoanInstallmentEntity::class,
+      CompanyWorkPolicyEntity::class,
     ],
-  version = 4,
+  version = 5,
   exportSchema = true,
 )
 abstract class SabttimeDatabase : RoomDatabase() {
@@ -75,6 +89,10 @@ abstract class SabttimeDatabase : RoomDatabase() {
   abstract fun payrollEnterpriseDao(): PayrollEnterpriseDao
   abstract fun auditLogDao(): AuditLogDao
   abstract fun newsDao(): NewsDao
+  abstract fun payrollItemDao(): PayrollItemDao
+  abstract fun seniorityDao(): SeniorityDao
+  abstract fun loanDao(): LoanDao
+  abstract fun companyWorkPolicyDao(): CompanyWorkPolicyDao
 
   companion object {
     @Volatile private var INSTANCE: SabttimeDatabase? = null
@@ -343,6 +361,142 @@ abstract class SabttimeDatabase : RoomDatabase() {
         }
       }
 
+    val MIGRATION_4_5: Migration =
+      object : Migration(4, 5) {
+        override fun migrate(db: SupportSQLiteDatabase) {
+          db.execSQL(
+            """
+            CREATE TABLE IF NOT EXISTS `payroll_items` (
+              `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+              `monthKey` TEXT NOT NULL,
+              `companyId` INTEGER,
+              `employeeId` INTEGER,
+              `isEarning` INTEGER NOT NULL,
+              `itemKey` TEXT NOT NULL,
+              `titleFa` TEXT NOT NULL,
+              `isEnabled` INTEGER NOT NULL,
+              `amountRial` TEXT NOT NULL,
+              `formulaExpr` TEXT NOT NULL,
+              `periodLabel` TEXT NOT NULL,
+              `isInsurable` INTEGER NOT NULL,
+              `isTaxable` INTEGER NOT NULL,
+              `isAutoCalculated` INTEGER NOT NULL,
+              `note` TEXT NOT NULL,
+              `calcDetail` TEXT NOT NULL,
+              `revisionHistoryJson` TEXT NOT NULL,
+              `createdAt` INTEGER NOT NULL,
+              `updatedAt` INTEGER NOT NULL
+            )
+            """.trimIndent()
+          )
+          db.execSQL(
+            "CREATE INDEX IF NOT EXISTS `index_payroll_items_monthKey_companyId_employeeId_isEarning` ON `payroll_items` (`monthKey`, `companyId`, `employeeId`, `isEarning`)"
+          )
+          db.execSQL(
+            "CREATE UNIQUE INDEX IF NOT EXISTS `index_payroll_items_monthKey_companyId_employeeId_itemKey` ON `payroll_items` (`monthKey`, `companyId`, `employeeId`, `itemKey`)"
+          )
+          db.execSQL(
+            """
+            CREATE TABLE IF NOT EXISTS `seniority_records` (
+              `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+              `dedupKey` TEXT NOT NULL,
+              `companyId` INTEGER,
+              `employeeId` INTEGER,
+              `employeeName` TEXT NOT NULL,
+              `startDateJalali` TEXT NOT NULL,
+              `asOfDateJalali` TEXT NOT NULL,
+              `baseDailyRateRial` TEXT NOT NULL,
+              `yearsCount` INTEGER NOT NULL,
+              `monthsCount` INTEGER NOT NULL,
+              `daysCount` INTEGER NOT NULL,
+              `calculatedAmountRial` TEXT NOT NULL,
+              `paidAmountRial` TEXT NOT NULL,
+              `isPaid` INTEGER NOT NULL,
+              `paidDateJalali` TEXT NOT NULL,
+              `manualOverrideReason` TEXT NOT NULL,
+              `calcDetail` TEXT NOT NULL,
+              `createdAt` INTEGER NOT NULL,
+              `updatedAt` INTEGER NOT NULL
+            )
+            """.trimIndent()
+          )
+          db.execSQL(
+            "CREATE UNIQUE INDEX IF NOT EXISTS `index_seniority_records_dedupKey` ON `seniority_records` (`dedupKey`)"
+          )
+          db.execSQL(
+            """
+            CREATE TABLE IF NOT EXISTS `company_loans` (
+              `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+              `companyId` INTEGER,
+              `employeeId` INTEGER,
+              `employeeName` TEXT NOT NULL,
+              `title` TEXT NOT NULL,
+              `principalRial` TEXT NOT NULL,
+              `disbursementDateJalali` TEXT NOT NULL,
+              `totalInstallments` INTEGER NOT NULL,
+              `installmentAmountRial` TEXT NOT NULL,
+              `startDateJalali` TEXT NOT NULL,
+              `remainingBalanceRial` TEXT NOT NULL,
+              `autoDeductInPayroll` INTEGER NOT NULL,
+              `status` TEXT NOT NULL,
+              `notes` TEXT NOT NULL,
+              `scheduleHistoryJson` TEXT NOT NULL,
+              `createdAt` INTEGER NOT NULL,
+              `updatedAt` INTEGER NOT NULL
+            )
+            """.trimIndent()
+          )
+          db.execSQL(
+            """
+            CREATE TABLE IF NOT EXISTS `loan_installments` (
+              `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+              `loanId` INTEGER NOT NULL,
+              `monthKey` TEXT NOT NULL,
+              `installmentNumber` INTEGER NOT NULL,
+              `amountRial` TEXT NOT NULL,
+              `paidDateJalali` TEXT NOT NULL,
+              `paymentType` TEXT NOT NULL,
+              `dedupKey` TEXT NOT NULL,
+              `note` TEXT NOT NULL,
+              `createdAt` INTEGER NOT NULL
+            )
+            """.trimIndent()
+          )
+          db.execSQL(
+            "CREATE INDEX IF NOT EXISTS `index_loan_installments_loanId` ON `loan_installments` (`loanId`)"
+          )
+          db.execSQL(
+            "CREATE UNIQUE INDEX IF NOT EXISTS `index_loan_installments_dedupKey` ON `loan_installments` (`dedupKey`)"
+          )
+          db.execSQL(
+            """
+            CREATE TABLE IF NOT EXISTS `company_work_policies` (
+              `companyId` INTEGER NOT NULL,
+              `companyName` TEXT NOT NULL,
+              `dailyRequiredMinutes` INTEGER NOT NULL,
+              `weeklyRequiredMinutes` INTEGER NOT NULL,
+              `dayStatusesJson` TEXT NOT NULL,
+              `thursdayMode` TEXT NOT NULL,
+              `thursdayStartMin` INTEGER NOT NULL,
+              `thursdayEndMin` INTEGER NOT NULL,
+              `thursdayRequiredMinutes` INTEGER NOT NULL,
+              `thursdayOvertimeEnabled` INTEGER NOT NULL,
+              `thursdayAsHolidayWork` INTEGER NOT NULL,
+              `thursdayMultiplier` TEXT NOT NULL,
+              `weekdayOvertimeMultiplier` TEXT NOT NULL,
+              `holidayMultiplier` TEXT NOT NULL,
+              `latePenaltyEnabled` INTEGER NOT NULL,
+              `underworkPenaltyEnabled` INTEGER NOT NULL,
+              `graceLateMinutes` INTEGER NOT NULL,
+              `customHolidaysJson` TEXT NOT NULL,
+              `updatedAt` INTEGER NOT NULL,
+              PRIMARY KEY(`companyId`)
+            )
+            """.trimIndent()
+          )
+        }
+      }
+
     fun getInstance(context: Context): SabttimeDatabase {
       return INSTANCE
         ?: synchronized(this) {
@@ -352,7 +506,7 @@ abstract class SabttimeDatabase : RoomDatabase() {
                 SabttimeDatabase::class.java,
                 "sabttime_offline${com.example.core.edition.EditionConfig.storageSuffix}.db",
               )
-              .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)
+              .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5)
               .build()
               .also { INSTANCE = it }
         }

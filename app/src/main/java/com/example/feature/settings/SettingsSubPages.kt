@@ -5,7 +5,9 @@ import android.net.Uri
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -116,26 +118,23 @@ fun SettingsThemesSubPage(
       style = MaterialTheme.typography.bodySmall,
       color = MaterialTheme.colorScheme.onSurfaceVariant,
     )
-    androidx.compose.foundation.lazy.LazyRow(
+    Row(
+      modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
       horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-      item {
-        androidx.compose.material3.FilterChip(
-          selected = selectedFamily == null,
-          onClick = { selectedFamily = null },
-          label = { Text("همه (${PersianDigits.formatInt(SabttimeThemes.all.size)})") },
-          modifier = Modifier.testTag("theme_filter_all"),
-        )
-      }
+      androidx.compose.material3.FilterChip(
+        selected = selectedFamily == null,
+        onClick = { selectedFamily = null },
+        label = { Text("همه (${PersianDigits.formatInt(SabttimeThemes.all.size)})") },
+        modifier = Modifier.testTag("theme_filter_all"),
+      )
       com.example.core.designsystem.ThemeFamily.entries.forEach { family ->
-        item {
-          androidx.compose.material3.FilterChip(
-            selected = selectedFamily == family,
-            onClick = { selectedFamily = family },
-            label = { Text(family.titleFa) },
-            modifier = Modifier.testTag("theme_filter_${family.name.lowercase()}"),
-          )
-        }
+        androidx.compose.material3.FilterChip(
+          selected = selectedFamily == family,
+          onClick = { selectedFamily = family },
+          label = { Text(family.titleFa) },
+          modifier = Modifier.testTag("theme_filter_${family.name.lowercase()}"),
+        )
       }
     }
     selectedFamily?.let { fam ->

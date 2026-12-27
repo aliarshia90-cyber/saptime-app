@@ -133,8 +133,14 @@ interface NewsDao {
   @Query("SELECT * FROM news_sources WHERE isEnabled = 1 ORDER BY id ASC")
   suspend fun getEnabledSources(): List<NewsSourceEntity>
 
+  @Query("SELECT COUNT(*) FROM news_sources")
+  suspend fun countSources(): Int
+
   @Insert(onConflict = OnConflictStrategy.REPLACE)
   suspend fun upsertSource(source: NewsSourceEntity): Long
+
+  @Insert(onConflict = OnConflictStrategy.IGNORE)
+  suspend fun insertSourceIgnore(source: NewsSourceEntity): Long
 
   @Query("UPDATE news_sources SET lastFetchedAt = :ts, lastStatusMessage = :status WHERE id = :id")
   suspend fun updateSourceStatus(id: Long, ts: Long, status: String)

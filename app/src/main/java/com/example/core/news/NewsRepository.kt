@@ -132,7 +132,7 @@ object NewsRepository {
         val req =
           Request.Builder()
             .url(validatedUrl)
-            .header("User-Agent", "SabtTimeNewsReader/1.0")
+            .header("User-Agent", "SabtTimeNewsReader/1.1")
             .build()
         client.newCall(req).execute().use { resp ->
           if (!resp.isSuccessful) {
@@ -170,7 +170,12 @@ object NewsRepository {
                     contentText = item.contentText,
                     linkUrl = item.linkUrl,
                     imageUrl = safeImage,
-                    categoryId = source.categoryId.ifBlank { NewsCategory.LABOR_LAW.id },
+                    categoryId =
+                      NewsAutoCategorizer.classify(
+                        title = item.title,
+                        summary = item.summary,
+                        fallbackCategoryId = source.categoryId.ifBlank { NewsCategory.GENERAL.id },
+                      ),
                     publishedAt = item.publishedAtMillis,
                   )
                 )

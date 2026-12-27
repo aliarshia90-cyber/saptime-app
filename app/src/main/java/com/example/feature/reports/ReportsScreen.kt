@@ -103,12 +103,13 @@ fun ReportsScreen(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
           ) {
+            val zeroText = com.example.core.currency.CurrencyManager.format(java.math.BigDecimal.ZERO)
             PeriodMiniTile(
               title = "امروز (روزانه)",
               workedText = "${PersianDigits.formatMinutesAsHoursMinutes(uiState.todaySummary.totalWorkedMinutes)} س",
               subText =
                 uiState.currentMonthPayroll?.let { PayrollCalculator.formatRial(it.todayDailyIncome) }
-                  ?: "۰ ریال",
+                  ?: zeroText,
               modifier = Modifier.weight(1f),
             )
             PeriodMiniTile(
@@ -116,7 +117,7 @@ fun ReportsScreen(
               workedText = "${PersianDigits.formatMinutesAsHoursMinutes(uiState.weekSummary.totalWorkedMinutes)} س",
               subText =
                 uiState.currentMonthPayroll?.let { PayrollCalculator.formatRial(it.weeklyIncome) }
-                  ?: "۰ ریال",
+                  ?: zeroText,
               modifier = Modifier.weight(1f),
             )
             PeriodMiniTile(
@@ -124,7 +125,7 @@ fun ReportsScreen(
               workedText = "${PersianDigits.formatMinutesAsHoursMinutes(uiState.monthSummary.totalWorkedMinutes)} س",
               subText =
                 uiState.currentMonthPayroll?.let { PayrollCalculator.formatRial(it.netPay) }
-                  ?: "۰ ریال",
+                  ?: zeroText,
               modifier = Modifier.weight(1f),
             )
           }

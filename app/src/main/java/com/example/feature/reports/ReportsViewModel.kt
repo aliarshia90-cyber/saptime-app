@@ -30,7 +30,11 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 
 enum class ReportDateFilter(val titleFa: String, val maxDaysSpan: Int?, val monthsBack: Int) {
+  YESTERDAY("دیروز", 1, 1),
+  LAST_LOGGED_DAY("آخرین روز ثبت‌شده", null, 12),
+  LAST_3_DAYS("۳ روز اخیر", 3, 1),
   LAST_7_DAYS("۷ روز اخیر", 7, 1),
+  LAST_14_DAYS("۲ هفته اخیر", 14, 1),
   CURRENT_MONTH("ماه جاری", null, 1),
   LAST_3_MONTHS("۳ ماه اخیر", null, 3),
   LAST_6_MONTHS("۶ ماه اخیر", null, 6),
@@ -153,12 +157,18 @@ class ReportsViewModel(application: Application) : AndroidViewModel(application)
     val minOrdinal =
       ctrl.filter.maxDaysSpan?.let { span -> jalaliOrdinal(today) - (span - 1) }
 
+    val todayOrd = jalaliOrdinal(today)
+    val lastLoggedDateKey = raw.records.maxByOrNull { it.dateKey }?.dateKey
+
     val filteredRecords =
       raw.records.filter { rec ->
+        val recOrd = jalaliOrdinal(JalaliDate(rec.jalaliYear, rec.jalaliMonth, rec.jalaliDay, 0))
         when (ctrl.filter) {
-          ReportDateFilter.LAST_7_DAYS ->
-            jalaliOrdinal(JalaliDate(rec.jalaliYear, rec.jalaliMonth, rec.jalaliDay, 0)) >=
-              (minOrdinal ?: 0)
+          ReportDateFilter.YESTERDAY -> recOrd == todayOrd - 1
+          ReportDateFilter.LAST_LOGGED_DAY -> lastLoggedDateKey != null && rec.dateKey == lastLoggedDateKey
+          ReportDateFilter.LAST_3_DAYS,
+          ReportDateFilter.LAST_7_DAYS,
+          ReportDateFilter.LAST_14_DAYS -> recOrd >= (minOrdinal ?: 0)
           ReportDateFilter.CURRENT_MONTH ->
             rec.jalaliYear == today.year && rec.jalaliMonth == today.month
           ReportDateFilter.FULL_YEAR -> rec.jalaliYear == today.year
@@ -168,10 +178,13 @@ class ReportsViewModel(application: Application) : AndroidViewModel(application)
 
     val filteredLeaves =
       raw.leaves.filter { leave ->
+        val leaveOrd = jalaliOrdinal(JalaliDate(leave.jalaliYear, leave.jalaliMonth, leave.jalaliDay, 0))
         when (ctrl.filter) {
-          ReportDateFilter.LAST_7_DAYS ->
-            jalaliOrdinal(JalaliDate(leave.jalaliYear, leave.jalaliMonth, leave.jalaliDay, 0)) >=
-              (minOrdinal ?: 0)
+          ReportDateFilter.YESTERDAY -> leaveOrd == todayOrd - 1
+          ReportDateFilter.LAST_LOGGED_DAY -> lastLoggedDateKey != null && leave.dateKey == lastLoggedDateKey
+          ReportDateFilter.LAST_3_DAYS,
+          ReportDateFilter.LAST_7_DAYS,
+          ReportDateFilter.LAST_14_DAYS -> leaveOrd >= (minOrdinal ?: 0)
           ReportDateFilter.CURRENT_MONTH ->
             leave.jalaliYear == today.year && leave.jalaliMonth == today.month
           ReportDateFilter.FULL_YEAR -> leave.jalaliYear == today.year
