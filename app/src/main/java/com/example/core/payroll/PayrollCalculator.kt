@@ -30,6 +30,11 @@ data class PayrollBreakdown(
   val overtimeHourlyRate: BigDecimal,
   val totalRegularHours: BigDecimal,
   val totalOvertimeHours: BigDecimal,
+  val totalHolidayHours: BigDecimal = BigDecimal.ZERO,
+  val holidayMultiplier: BigDecimal = BigDecimal("1.4"),
+  val holidayHourlyRate: BigDecimal = BigDecimal.ZERO,
+  val holidayWorkPay: BigDecimal = BigDecimal.ZERO,
+  val missionDays: Int = 0,
   val autoOvertimePay: BigDecimal,
   val effectiveOvertimePay: BigDecimal,
   val housingAllowance: BigDecimal,
@@ -88,6 +93,7 @@ object PayrollCalculator {
         if (it <= BigDecimal.ZERO) BigDecimal("220") else it
       }
     val overtimeMultiplier = parseDecimal(config.overtimeMultiplier, BigDecimal("1.4"))
+    val holidayMultiplier = parseDecimal(config.holidayMultiplier, BigDecimal("1.4"))
 
     val normalHourlyRate =
       if (config.useCustomHourlyRate) {
@@ -103,6 +109,8 @@ object PayrollCalculator {
         normalHourlyRate.multiply(overtimeMultiplier, MC)
       }
 
+    val holidayHourlyRate = normalHourlyRate.multiply(holidayMultiplier, MC)
+
     val metricsList: List<DailyAttendanceMetrics> =
       monthAttendance.map { rec ->
         AttendanceCalculator.calculateDailyMetrics(rec, shiftsById[rec.shiftId])
@@ -110,6 +118,8 @@ object PayrollCalculator {
 
     var totalRegularMin = 0
     var totalOvertimeMin = 0
+    var totalHolidayMin = 0
+    var missionDaysCount = 0
     var todayEarnings = BigDecimal.ZERO
     var weekEarnings = BigDecimal.ZERO
 
@@ -119,13 +129,19 @@ object PayrollCalculator {
         .map { m ->
           totalRegularMin += m.regularMinutes
           totalOvertimeMin += m.overtimeMinutes
+          totalHolidayMin += m.holidayMinutes
+          if (m.record.status == com.example.data.local.entity.AttendanceStatus.MISSION.name) {
+            missionDaysCount++
+          }
 
           val regHours = BigDecimal(m.regularMinutes).divide(SIXTY, MC)
           val otHours = BigDecimal(m.overtimeMinutes).divide(SIXTY, MC)
+          val holHours = BigDecimal(m.holidayMinutes).divide(SIXTY, MC)
           val dayEarn =
             regHours
               .multiply(normalHourlyRate, MC)
               .add(otHours.multiply(overtimeHourlyRate, MC), MC)
+              .add(holHours.multiply(holidayHourlyRate, MC), MC)
 
           if (m.record.dateKey == todayDateKey) {
             todayEarnings = dayEarn
@@ -145,7 +161,9 @@ object PayrollCalculator {
 
     val totalRegularHours = BigDecimal(totalRegularMin).divide(SIXTY, MC)
     val totalOvertimeHours = BigDecimal(totalOvertimeMin).divide(SIXTY, MC)
+    val totalHolidayHours = BigDecimal(totalHolidayMin).divide(SIXTY, MC)
     val autoOvertimePay = totalOvertimeHours.multiply(overtimeHourlyRate, MC)
+    val holidayWorkPay = totalHolidayHours.multiply(holidayHourlyRate, MC)
 
     val effectiveOvertimePay =
       if (config.manualOvertimeOverrideRial.isNotBlank()) {
@@ -175,6 +193,7 @@ object PayrollCalculator {
 
     val nonBaseBenefits =
       effectiveOvertimePay
+        .add(holidayWorkPay, MC)
         .add(housing, MC)
         .add(food, MC)
         .add(child, MC)
@@ -250,6 +269,11 @@ object PayrollCalculator {
       overtimeHourlyRate = overtimeHourlyRate,
       totalRegularHours = totalRegularHours,
       totalOvertimeHours = totalOvertimeHours,
+      totalHolidayHours = totalHolidayHours,
+      holidayMultiplier = holidayMultiplier,
+      holidayHourlyRate = holidayHourlyRate,
+      holidayWorkPay = holidayWorkPay,
+      missionDays = missionDaysCount,
       autoOvertimePay = autoOvertimePay,
       effectiveOvertimePay = effectiveOvertimePay,
       housingAllowance = housing,

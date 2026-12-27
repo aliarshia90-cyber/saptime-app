@@ -1,7 +1,7 @@
 package com.example
 
 import android.os.Bundle
-import androidx.activity.ComponentActivity
+import androidx.fragment.app.FragmentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -50,6 +50,7 @@ import androidx.navigation.compose.rememberNavController
 import com.example.feature.calendar.CalendarScreen
 import com.example.feature.home.HomeScreen
 import com.example.feature.intro.IntroScreen
+import com.example.feature.news.NewsScreen
 import com.example.feature.pro.ProUpgradeScreen
 import com.example.feature.reports.ReportsScreen
 import com.example.feature.salary.SalaryScreen
@@ -67,7 +68,7 @@ import com.example.ui.navigation.SabttimeDestination
 import com.example.ui.theme.SabttimeTheme
 import kotlinx.coroutines.launch
 
-class MainActivity : ComponentActivity() {
+class MainActivity : FragmentActivity() {
   private val viewModel: SabttimeViewModel by viewModels()
 
   override fun onCreate(savedInstanceState: Bundle?) {
@@ -104,6 +105,7 @@ class MainActivity : ComponentActivity() {
             "pattern_lock" -> {
               PatternLockGateScreen(
                 storedHash = uiState.patternLockHash,
+                biometricEnabled = uiState.biometricLockEnabled,
                 onUnlocked = viewModel::markPatternUnlocked,
               )
             }
@@ -304,6 +306,9 @@ private fun SabttimeMainScaffold(
                   onLockedProFeature = { title, category ->
                     viewModel.showLockedProPrompt(title, category)
                   },
+                  onShowMessage = { msg ->
+                    coroutineScope.launch { snackbarHostState.showSnackbar(msg) }
+                  },
                 )
               }
               composable(SabttimeDestination.CALENDAR.route) {
@@ -322,6 +327,9 @@ private fun SabttimeMainScaffold(
                   onLockedProFeature = { title, category ->
                     viewModel.showLockedProPrompt(title, category)
                   },
+                  onShowMessage = { msg ->
+                    coroutineScope.launch { snackbarHostState.showSnackbar(msg) }
+                  },
                 )
               }
               composable(SabttimeDestination.SUPERVISOR.route) {
@@ -329,6 +337,16 @@ private fun SabttimeMainScaffold(
                   uiState = uiState,
                   onSaveSupervisorName = viewModel::setSupervisorName,
                   onOpenProUpgrade = openProUpgradeIfMyket,
+                  onShowMessage = { msg ->
+                    coroutineScope.launch { snackbarHostState.showSnackbar(msg) }
+                  },
+                )
+              }
+              composable(SabttimeDestination.NEWS.route) {
+                NewsScreen(
+                  autoRefreshEnabled = uiState.newsAutoRefreshEnabled,
+                  refreshIntervalMinutes = uiState.newsRefreshIntervalMinutes,
+                  onSaveAutoRefresh = viewModel::setNewsAutoRefresh,
                   onShowMessage = { msg ->
                     coroutineScope.launch { snackbarHostState.showSnackbar(msg) }
                   },
@@ -349,6 +367,8 @@ private fun SabttimeMainScaffold(
                   onSelectFont = viewModel::selectFont,
                   onSavePatternNodes = viewModel::setPatternLockNodes,
                   onClearPatternLock = viewModel::clearPatternLock,
+                  onToggleBiometric = viewModel::setBiometricLockEnabled,
+                  onSelectRole = viewModel::setActiveRole,
                   onSetSupervisorPassword = viewModel::setSupervisorPassword,
                   onClearSupervisorPassword = viewModel::clearSupervisorPassword,
                   onSelectSupervisorCardLayout = viewModel::setSupervisorCardLayout,

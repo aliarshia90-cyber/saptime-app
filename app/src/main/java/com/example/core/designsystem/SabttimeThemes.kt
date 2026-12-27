@@ -66,10 +66,17 @@ enum class ThemeIconStyle(val titleFa: String) {
   INDUSTRIAL_SHARP_GRID("آیکون مهندسی پرکنتراست"),
 }
 
+enum class ThemeFamily(val titleFa: String, val subtitleFa: String) {
+  CLASSIC("کلاسیک", "قاب‌های ساختارمند، هویت رسمی و وضوح بالا"),
+  MINIMAL("مینیمال", "خط‌کشی ظریف، خلوت و تمرکز کامل روی داده‌ها"),
+  GLASS("شیشه‌ای", "کارت‌های نیمه‌شفاف Glass با عمق ملایم و لایه‌های مدرن"),
+}
+
 data class SabttimeThemeSpec(
   val id: String,
   val nameFa: String,
   val descriptionFa: String,
+  val family: ThemeFamily,
   val isPro: Boolean,
   val isDark: Boolean,
   val colorScheme: ColorScheme,
@@ -95,6 +102,7 @@ object SabttimeThemes {
         id = "emerald_morning",
         nameFa = "نوردیک زمردی",
         descriptionFa = "ظاهر تمیز فین‌تک با چیدمان پلکانی، کارت‌های سفید ابریشمی و حس شفافیت مدرن",
+        family = ThemeFamily.CLASSIC,
         isPro = false,
         isDark = false,
         colorScheme =
@@ -131,8 +139,9 @@ object SabttimeThemes {
       ),
       SabttimeThemeSpec(
         id = "midnight_turquoise",
-        nameFa = "تیره مدرن (تلگرام دارک)",
-        descriptionFa = "الهام‌گرفته از تلگرام دارک با پس‌زمینه سرمه‌ای تیره، لایه‌های منظم و شبکه بنتو",
+        nameFa = "تیره مدرن (شیشه‌ای)",
+        descriptionFa = "الهام‌گرفته از طراحی شیشه‌ای تیره با پس‌زمینه سرمه‌ای، کارت‌های شفاف و شبکه بنتو",
+        family = ThemeFamily.GLASS,
         isPro = false,
         isDark = true,
         colorScheme =
@@ -169,8 +178,9 @@ object SabttimeThemes {
       ),
       SabttimeThemeSpec(
         id = "warm_paper",
-        nameFa = "متعادل هماهنگ",
+        nameFa = "متعادل مینیمال",
         descriptionFa = "ترکیب ملایم، متعادل و کم‌تنش بدون خیرگی زیاد؛ چیدمان منظم خط‌کشی‌شده",
+        family = ThemeFamily.MINIMAL,
         isPro = false,
         isDark = false,
         colorScheme =
@@ -211,6 +221,7 @@ object SabttimeThemes {
         id = "safavid_gold",
         nameFa = "نیل و طلای مدرن",
         descriptionFa = "موزاییک دوتکه لوکس با قاب دوخطی طلایی و هویت مالی پرستیژ",
+        family = ThemeFamily.CLASSIC,
         isPro = true,
         isDark = true,
         colorScheme =
@@ -249,6 +260,7 @@ object SabttimeThemes {
         id = "ruby_marble",
         nameFa = "یاقوت و مرمر سفید",
         descriptionFa = "فید مدیریتی متراکم با نوار کناری یاقوتی و ردیف شاخص‌های لمسی سریع",
+        family = ThemeFamily.MINIMAL,
         isPro = true,
         isDark = false,
         colorScheme =
@@ -287,6 +299,7 @@ object SabttimeThemes {
         id = "forest_aurora",
         nameFa = "شفق سبز زمردی",
         descriptionFa = "لایه‌های شناور هم‌پوشان با نورپردازی شفق سبز و پنل‌های شیشه‌ای",
+        family = ThemeFamily.GLASS,
         isPro = true,
         isDark = true,
         colorScheme =
@@ -324,7 +337,8 @@ object SabttimeThemes {
       SabttimeThemeSpec(
         id = "coral_coast",
         nameFa = "مرجانی اقیانوسی",
-        descriptionFa = "پله‌های افقی کپسولی با حباب‌های پاستلی و کارت‌های دو رنگ سبک",
+        descriptionFa = "پله‌های افقی کپسولی با حباب‌های پاستلی و کارت‌های شیشه‌ای دو رنگ",
+        family = ThemeFamily.GLASS,
         isPro = true,
         isDark = false,
         colorScheme =
@@ -363,6 +377,7 @@ object SabttimeThemes {
         id = "royal_iris",
         nameFa = "بنفش متالیک شب",
         descriptionFa = "سرتیتر رنگی اختصاصی در بالای هر کارت با چیدمان جدولی شیک",
+        family = ThemeFamily.CLASSIC,
         isPro = true,
         isDark = true,
         colorScheme =
@@ -401,6 +416,7 @@ object SabttimeThemes {
         id = "industrial_mono",
         nameFa = "ترمینال کربن کهربایی",
         descriptionFa = "شبکه مهندسی دقیق، گوشه‌های ۴dp، کادرهای پرکنتراست و شاخص کهربایی",
+        family = ThemeFamily.MINIMAL,
         isPro = true,
         isDark = true,
         colorScheme =
@@ -439,6 +455,9 @@ object SabttimeThemes {
 
   fun findById(id: String): SabttimeThemeSpec =
     all.firstOrNull { it.id == id } ?: all.first()
+
+  fun byFamily(family: ThemeFamily): List<SabttimeThemeSpec> =
+    all.filter { it.family == family }
 }
 
 val LocalSabttimeTheme = staticCompositionLocalOf { SabttimeThemes.all.first() }

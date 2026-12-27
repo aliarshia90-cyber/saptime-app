@@ -75,6 +75,7 @@ fun SalaryScreen(
   isProUnlocked: Boolean,
   onLockedProFeature: (title: String, category: String) -> Unit,
   modifier: Modifier = Modifier,
+  onShowMessage: (String) -> Unit = {},
   viewModel: SalaryViewModel = viewModel(),
 ) {
   val uiState by viewModel.uiState.collectAsStateWithLifecycle()
@@ -180,12 +181,21 @@ fun SalaryScreen(
               SalaryRow("ناخالص حقوق و مزایا", PayrollCalculator.formatRial(b.grossPay))
               SalaryRow("مجموع مزایا (با پایه)", PayrollCalculator.formatRial(b.totalBenefits))
               SalaryRow("مجموع اضافه‌کاری", PayrollCalculator.formatRial(b.effectiveOvertimePay))
+              if (b.holidayWorkPay > java.math.BigDecimal.ZERO) {
+                SalaryRow(
+                  "مبلغ تعطیل‌کاری (${PayrollCalculator.formatDecimalFa(b.totalHolidayHours)} س)",
+                  PayrollCalculator.formatRial(b.holidayWorkPay),
+                )
+              }
               SalaryRow("مجموع کسورات", PayrollCalculator.formatRial(b.totalDeductions))
               HorizontalDivider()
               SalaryRow("خالص دریافتی ماهانه", PayrollCalculator.formatRial(b.netPay), highlight = true)
               HorizontalDivider()
               SalaryRow("نرخ عادی ساعتی", PayrollCalculator.formatRial(b.normalHourlyRate))
               SalaryRow("نرخ اضافه‌کاری ساعتی", PayrollCalculator.formatRial(b.overtimeHourlyRate))
+              if (b.holidayWorkPay > java.math.BigDecimal.ZERO || uiState.attendanceSummary.totalHolidayMinutes > 0) {
+                SalaryRow("نرخ تعطیل‌کاری ساعتی", PayrollCalculator.formatRial(b.holidayHourlyRate))
+              }
               SalaryRow("درآمد امروز", PayrollCalculator.formatRial(b.todayDailyIncome))
               SalaryRow("درآمد هفتگی", PayrollCalculator.formatRial(b.weeklyIncome))
               SalaryRow("میانگین درآمد روزانه", PayrollCalculator.formatRial(b.averageDailyIncome))
@@ -193,7 +203,23 @@ fun SalaryScreen(
                 "کارکرد ثبت‌شده ماه",
                 "${PersianDigits.formatMinutesAsHoursMinutes(uiState.attendanceSummary.totalWorkedMinutes)} ساعت (اضافه‌کاری: ${PayrollCalculator.formatDecimalFa(b.totalOvertimeHours)} س)",
               )
+              if (uiState.attendanceSummary.missionDays > 0) {
+                SalaryRow(
+                  "روزهای مأموریت",
+                  "${PersianDigits.formatInt(uiState.attendanceSummary.missionDays)} روز",
+                )
+              }
             }
+          }
+          item {
+            EnterprisePayrollCard(
+              year = uiState.selectedYear,
+              month = uiState.selectedMonth,
+              monthKey = uiState.config.monthKey,
+              monthTitle = "${JalaliCalendar.monthName(uiState.selectedMonth)} ${PersianDigits.formatInt(uiState.selectedYear)}",
+              breakdown = b,
+              onShowMessage = onShowMessage,
+            )
           }
         }
 

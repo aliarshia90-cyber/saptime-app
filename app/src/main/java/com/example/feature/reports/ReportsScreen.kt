@@ -49,6 +49,22 @@ import com.example.ui.components.SabttimeThemedBackdrop
 import com.example.ui.components.SabttimeThemedCard
 import com.example.ui.navigation.SabttimeDestination
 
+import android.content.Intent
+import androidx.compose.material.icons.rounded.FileDownload
+import androidx.compose.material.icons.rounded.Share
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.LocalContext
+import com.example.core.export.ExportResult
+import com.example.core.export.PayslipExportFormat
+import com.example.core.export.PayslipExporter
+import com.example.data.local.SabttimeDatabase
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
+
 @Composable
 fun ReportsScreen(
   isProUnlocked: Boolean,
@@ -56,10 +72,15 @@ fun ReportsScreen(
   onOpenProUpgrade: () -> Unit,
   onLockedProFeature: (String, String) -> Unit,
   modifier: Modifier = Modifier,
+  onShowMessage: (String) -> Unit = {},
   viewModel: ReportsViewModel = viewModel(),
 ) {
   val uiState by viewModel.uiState.collectAsStateWithLifecycle()
   val theme = LocalSabttimeTheme.current
+  val context = LocalContext.current
+  val scope = rememberCoroutineScope()
+  var isExporting by remember { mutableStateOf(false) }
+  var lastExportResult by remember { mutableStateOf<ExportResult?>(null) }
 
   SabttimeThemedBackdrop(theme = theme, modifier = modifier.fillMaxSize()) {
     LazyColumn(
@@ -211,6 +232,12 @@ fun ReportsScreen(
           )
           ReportLine("مجموع کارکرد بازه", "${PersianDigits.formatMinutesAsHoursMinutes(uiState.filteredSummary.totalWorkedMinutes)} ساعت")
           ReportLine("اضافه‌کاری بازه", "${PersianDigits.formatMinutesAsHoursMinutes(uiState.filteredSummary.totalOvertimeMinutes)} ساعت")
+          if (uiState.filteredSummary.totalHolidayMinutes > 0) {
+            ReportLine("تعطیل‌کاری بازه", "${PersianDigits.formatMinutesAsHoursMinutes(uiState.filteredSummary.totalHolidayMinutes)} ساعت")
+          }
+          if (uiState.filteredSummary.missionDays > 0) {
+            ReportLine("روزهای مأموریت", "${PersianDigits.formatInt(uiState.filteredSummary.missionDays)} روز")
+          }
           ReportLine("تأخیر ورود", "${PersianDigits.formatInt(uiState.filteredSummary.totalLateMinutes)} دقیقه")
           ReportLine("تعجیل در خروج", "${PersianDigits.formatInt(uiState.filteredSummary.totalEarlyMinutes)} دقیقه")
           ReportLine("مجموع مرخصی بازه", "${PersianDigits.convert(String.format("%.2f", uiState.filteredSummary.leaveDaysCount))} روز")
@@ -254,7 +281,91 @@ fun ReportsScreen(
         )
       }
 
-      // 4. Quick Nav Actions
+      // 4. Direct Export Actions (PDF / Excel / TXT)
+      uiState.currentMonthPayroll?.let { payroll ->
+        item {
+          SabttimeThemedCard(theme = theme, headerBandTitle = "خروجی مستقیم گزارش ماهانه") {
+            if (isExporting) {
+              Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+              ) {
+                CircularProgressIndicator(modifier = Modifier.size(18.dp))
+                Text("در حال تولید فایل گزارش...", style = MaterialTheme.typography.bodySmall)
+              }
+            }
+            Row(
+              modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+              horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+              listOf(
+                PayslipExportFormat.TXT,
+                PayslipExportFormat.EXCEL,
+                PayslipExportFormat.PDF,
+              ).forEach { format ->
+                val locked = format.isPro && !isProUnlocked
+                Button(
+                  onClick = {
+                    if (locked) {
+                      onLockedProFeature("خروجی ${format.titleFa}", "گزارش و خروجی حرفه‌ای")
+                    } else {
+                      scope.launch {
+                        isExporting = true
+                        val db = SabttimeDatabase.getInstance(context)
+                        val customItems = db.salaryDao().observeCustomItems(uiState.activeMonthConfig.monthKey).first()
+                        val result = PayslipExporter.export(
+                          context = context,
+                          format = format,
+                          config = uiState.activeMonthConfig,
+                          customItems = customItems,
+                          breakdown = payroll,
+                          attendanceSummary = uiState.monthSummary,
+                        )
+                        lastExportResult = result
+                        isExporting = false
+                        onShowMessage(
+                          if (result.success) "فایل ${format.titleFa} ذخیره شد"
+                          else (result.errorMessage ?: "خطا در خروجی فایل")
+                        )
+                      }
+                    }
+                  },
+                  modifier = Modifier.height(48.dp).testTag("reports_export_${format.name}"),
+                ) {
+                  Icon(
+                    imageVector = if (locked) Icons.Rounded.Lock else Icons.Rounded.FileDownload,
+                    contentDescription = null,
+                    modifier = Modifier.size(16.dp),
+                  )
+                  Spacer(modifier = Modifier.width(6.dp))
+                  Text(format.titleFa)
+                }
+              }
+            }
+            lastExportResult?.takeIf { it.success && it.uri != null }?.let { result ->
+              OutlinedButton(
+                onClick = {
+                  val shareIntent = Intent(Intent.ACTION_SEND).apply {
+                    type = "*/*"
+                    putExtra(Intent.EXTRA_STREAM, result.uri)
+                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                  }
+                  runCatching {
+                    context.startActivity(Intent.createChooser(shareIntent, "اشتراک‌گذاری گزارش ماهانه"))
+                  }
+                },
+                modifier = Modifier.height(48.dp).testTag("reports_share_last_export"),
+              ) {
+                Icon(Icons.Rounded.Share, contentDescription = null, modifier = Modifier.size(16.dp))
+                Spacer(modifier = Modifier.width(6.dp))
+                Text("اشتراک‌گذاری آخرین خروجی (${result.format.titleFa})")
+              }
+            }
+          }
+        }
+      }
+
+      // 5. Quick Nav Actions
       item {
         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
           Button(

@@ -58,6 +58,15 @@ class SabttimeOfflineRepository(private val db: SabttimeDatabase) {
     if (prayerDao.getSettings() == null) {
       prayerDao.upsertSettings(PrayerSettingsEntity())
     }
+    if (userProfileDao.count() == 0) {
+      userProfileDao.upsert(
+        com.example.data.local.entity.UserProfileEntity(
+          displayName = "کاربر اصلی",
+          role = com.example.data.local.entity.UserRole.ADMIN.name,
+          isActive = true,
+        )
+      )
+    }
   }
 
   suspend fun saveShift(shift: WorkShiftEntity): Long = shiftDao.upsertShift(shift)
@@ -155,5 +164,98 @@ class SabttimeOfflineRepository(private val db: SabttimeDatabase) {
 
   suspend fun deleteMemberSpecialDate(itemId: Long) =
     supervisorDao.deleteSpecialDate(itemId)
+
+  // --- Enterprise HR, Payroll Periods, Snapshots, Rules, Audit & News ---
+  private val companyDao = db.companyDao()
+  private val userProfileDao = db.userProfileDao()
+  private val payrollEnterpriseDao = db.payrollEnterpriseDao()
+  private val auditLogDao = db.auditLogDao()
+  private val newsDao = db.newsDao()
+
+  val allCompanies = companyDao.observeAll()
+  val allUserProfiles = userProfileDao.observeAll()
+  val activeUserProfile = userProfileDao.observeActive()
+  val allPayrollPeriods = payrollEnterpriseDao.observeAllPeriods()
+  val allPayrollSnapshots = payrollEnterpriseDao.observeAllSnapshots()
+  val allLaborLawRules = payrollEnterpriseDao.observeAllRules()
+  val recentAuditLogs = auditLogDao.observeRecent()
+  val allNewsSources = newsDao.observeSources()
+  val allNewsArticles = newsDao.observeAllArticles()
+  val bookmarkedNewsArticles = newsDao.observeBookmarked()
+
+  suspend fun saveCompany(company: com.example.data.local.entity.CompanyEntity): Long =
+    companyDao.upsert(company)
+
+  suspend fun deleteCompany(id: Long) = companyDao.delete(id)
+
+  suspend fun getCompanyById(id: Long) = companyDao.getById(id)
+
+  suspend fun saveUserProfile(profile: com.example.data.local.entity.UserProfileEntity): Long =
+    userProfileDao.upsert(profile)
+
+  suspend fun setActiveUserProfile(id: Long) = userProfileDao.setActive(id)
+
+  suspend fun deleteUserProfile(id: Long) = userProfileDao.delete(id)
+
+  suspend fun getAllPayrollPeriodsList() = payrollEnterpriseDao.getAllPeriodsList()
+
+  suspend fun getPayrollPeriodForMonth(year: Int, month: Int) =
+    payrollEnterpriseDao.getPeriodForMonth(year, month)
+
+  suspend fun savePayrollPeriod(period: com.example.data.local.entity.PayrollPeriodEntity): Long =
+    payrollEnterpriseDao.upsertPeriod(period)
+
+  suspend fun deleteOpenPayrollPeriod(id: Long): Int =
+    payrollEnterpriseDao.deleteOpenPeriod(id)
+
+  suspend fun getPersonalSnapshotForMonth(monthKey: String) =
+    payrollEnterpriseDao.getPersonalSnapshotForMonth(monthKey)
+
+  suspend fun insertPayrollSnapshot(snapshot: com.example.data.local.entity.PayrollSnapshotEntity): Long =
+    payrollEnterpriseDao.insertSnapshotImmutable(snapshot)
+
+  suspend fun saveLaborLawRule(rule: com.example.data.local.entity.LaborLawRuleEntity): Long =
+    payrollEnterpriseDao.upsertRule(rule)
+
+  suspend fun deleteLaborLawRule(id: Long) = payrollEnterpriseDao.deleteRule(id)
+
+  suspend fun logAudit(
+    action: String,
+    actorRole: String,
+    targetType: String,
+    targetId: String = "",
+    summary: String,
+  ) {
+    auditLogDao.insert(
+      com.example.data.local.entity.AuditLogEntity(
+        action = action,
+        actorRole = actorRole,
+        targetType = targetType,
+        targetId = targetId,
+        summary = summary,
+      )
+    )
+  }
+
+  suspend fun saveNewsSource(source: com.example.data.local.entity.NewsSourceEntity): Long =
+    newsDao.upsertSource(source)
+
+  suspend fun getEnabledNewsSources() = newsDao.getEnabledSources()
+
+  suspend fun updateNewsSourceStatus(id: Long, ts: Long, status: String) =
+    newsDao.updateSourceStatus(id, ts, status)
+
+  suspend fun deleteNewsSource(id: Long) = newsDao.deleteSource(id)
+
+  suspend fun insertNewsArticleIgnore(article: com.example.data.local.entity.NewsArticleEntity): Long =
+    newsDao.insertArticleIgnore(article)
+
+  suspend fun setNewsBookmarked(id: Long, bookmarked: Boolean) =
+    newsDao.setBookmarked(id, bookmarked)
+
+  suspend fun markNewsRead(id: Long) = newsDao.markRead(id)
+
+  suspend fun clearNewsCache() = newsDao.clearUnbookmarkedCache()
 }
+
 

@@ -200,25 +200,39 @@ fun SabttimeThemedCard(
   content: @Composable ColumnScope.() -> Unit,
 ) {
   val shape = RoundedCornerShape(theme.cornerRadiusDp.dp)
+  val isGlassFamily = theme.family == com.example.core.designsystem.ThemeFamily.GLASS
   val border =
-    when (theme.cardVisualStyle) {
-      CardVisualStyle.BRUTALIST_BORDER ->
+    when {
+      theme.cardVisualStyle == CardVisualStyle.BRUTALIST_BORDER ->
         BorderStroke(2.dp, MaterialTheme.colorScheme.outline)
-      CardVisualStyle.DOUBLE_GOLD_BORDER ->
+      theme.cardVisualStyle == CardVisualStyle.DOUBLE_GOLD_BORDER ->
         BorderStroke(1.6.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.72f))
-      CardVisualStyle.HAIRLINE_LEDGER ->
+      theme.cardVisualStyle == CardVisualStyle.HAIRLINE_LEDGER ->
         BorderStroke(1.2.dp, MaterialTheme.colorScheme.outline)
-      CardVisualStyle.TRANSLUCENT_GLASS ->
-        BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.35f))
+      isGlassFamily || theme.cardVisualStyle == CardVisualStyle.TRANSLUCENT_GLASS ->
+        BorderStroke(
+          width = 1.dp,
+          brush =
+            Brush.linearGradient(
+              colors =
+                listOf(
+                  Color.White.copy(alpha = if (theme.isDark) 0.28f else 0.75f),
+                  MaterialTheme.colorScheme.primary.copy(alpha = 0.25f),
+                )
+            ),
+        )
       else ->
         BorderStroke(0.8.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.45f))
     }
 
   val containerColor =
-    when (theme.cardVisualStyle) {
-      CardVisualStyle.TRANSLUCENT_GLASS,
-      CardVisualStyle.OVERLAP_LAYERED -> MaterialTheme.colorScheme.surface.copy(alpha = 0.84f)
-      CardVisualStyle.PILL_SOFT_DUOTONE -> MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.58f)
+    when {
+      isGlassFamily ||
+        theme.cardVisualStyle == CardVisualStyle.TRANSLUCENT_GLASS ||
+        theme.cardVisualStyle == CardVisualStyle.OVERLAP_LAYERED ->
+        MaterialTheme.colorScheme.surface.copy(alpha = if (theme.isDark) 0.72f else 0.78f)
+      theme.cardVisualStyle == CardVisualStyle.PILL_SOFT_DUOTONE ->
+        MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.58f)
       else -> MaterialTheme.colorScheme.surface
     }
 

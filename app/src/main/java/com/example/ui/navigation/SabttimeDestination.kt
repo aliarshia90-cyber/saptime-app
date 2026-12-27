@@ -4,6 +4,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Analytics
 import androidx.compose.material.icons.outlined.CalendarMonth
 import androidx.compose.material.icons.outlined.Home
+import androidx.compose.material.icons.outlined.Newspaper
 import androidx.compose.material.icons.outlined.Payments
 import androidx.compose.material.icons.outlined.Schedule
 import androidx.compose.material.icons.outlined.Settings
@@ -11,6 +12,7 @@ import androidx.compose.material.icons.outlined.SupervisorAccount
 import androidx.compose.material.icons.rounded.Analytics
 import androidx.compose.material.icons.rounded.CalendarMonth
 import androidx.compose.material.icons.rounded.Home
+import androidx.compose.material.icons.rounded.Newspaper
 import androidx.compose.material.icons.rounded.Payments
 import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.Settings
@@ -18,6 +20,7 @@ import androidx.compose.material.icons.rounded.SupervisorAccount
 import androidx.compose.material.icons.sharp.Analytics
 import androidx.compose.material.icons.sharp.CalendarMonth
 import androidx.compose.material.icons.sharp.Home
+import androidx.compose.material.icons.sharp.Newspaper
 import androidx.compose.material.icons.sharp.Payments
 import androidx.compose.material.icons.sharp.Schedule
 import androidx.compose.material.icons.sharp.Settings
@@ -25,6 +28,7 @@ import androidx.compose.material.icons.sharp.SupervisorAccount
 import androidx.compose.material.icons.twotone.Analytics
 import androidx.compose.material.icons.twotone.CalendarMonth
 import androidx.compose.material.icons.twotone.Home
+import androidx.compose.material.icons.twotone.Newspaper
 import androidx.compose.material.icons.twotone.Payments
 import androidx.compose.material.icons.twotone.Schedule
 import androidx.compose.material.icons.twotone.Settings
@@ -93,6 +97,15 @@ enum class SabttimeDestination(
     unselectedIcon = Icons.Outlined.SupervisorAccount,
     sharpIcon = Icons.Sharp.SupervisorAccount,
     twoToneIcon = Icons.TwoTone.SupervisorAccount,
+    isCompletedModule = true,
+  ),
+  NEWS(
+    route = "news",
+    labelFa = "اخبار کار",
+    selectedIcon = Icons.Rounded.Newspaper,
+    unselectedIcon = Icons.Outlined.Newspaper,
+    sharpIcon = Icons.Sharp.Newspaper,
+    twoToneIcon = Icons.TwoTone.Newspaper,
     isCompletedModule = true,
   ),
   SETTINGS(

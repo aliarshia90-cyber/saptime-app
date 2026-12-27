@@ -67,10 +67,14 @@ data class SabttimeUiState(
   val supervisorChartLayout: SupervisorChartLayout = SupervisorChartLayout.COMBINED_3D,
   val supervisorChartsEnabled: Boolean = true,
   val supervisorReportsEnabled: Boolean = true,
+  val biometricLockEnabled: Boolean = false,
+  val activeRole: com.example.data.local.entity.UserRole = com.example.data.local.entity.UserRole.ADMIN,
+  val newsAutoRefreshEnabled: Boolean = false,
+  val newsRefreshIntervalMinutes: Int = 180,
   val lockedProPrompt: LockedProPrompt? = null,
 ) {
   val isPatternLockEnabled: Boolean
-    get() = patternLockHash.isNotBlank()
+    get() = patternLockHash.isNotBlank() || biometricLockEnabled
 
   val isSupervisorPasswordEnabled: Boolean
     get() = supervisorPasswordHash.isNotBlank()
@@ -190,13 +194,19 @@ class SabttimeViewModel(application: Application) : AndroidViewModel(application
             dashboardOrder = prefs.dashboardOrder,
             hiddenDashboardCards = prefs.hiddenDashboardCards,
             patternLockHash = prefs.patternLockHash,
-            isPatternUnlocked = if (prefs.patternLockHash.isBlank()) true else state.isPatternUnlocked,
+            isPatternUnlocked =
+              if (prefs.patternLockHash.isBlank() && !prefs.biometricLockEnabled) true
+              else state.isPatternUnlocked,
             supervisorName = prefs.supervisorName,
             supervisorPasswordHash = prefs.supervisorPasswordHash,
             supervisorCardLayout = prefs.supervisorCardLayout,
             supervisorChartLayout = prefs.supervisorChartLayout,
             supervisorChartsEnabled = prefs.supervisorChartsEnabled,
             supervisorReportsEnabled = prefs.supervisorReportsEnabled,
+            biometricLockEnabled = prefs.biometricLockEnabled,
+            activeRole = com.example.data.local.entity.UserRole.fromName(prefs.activeRoleName),
+            newsAutoRefreshEnabled = prefs.newsAutoRefreshEnabled,
+            newsRefreshIntervalMinutes = prefs.newsRefreshIntervalMinutes,
           )
         }
       }
@@ -391,6 +401,43 @@ class SabttimeViewModel(application: Application) : AndroidViewModel(application
   fun setSupervisorReportsEnabled(enabled: Boolean) {
     _uiState.update { it.copy(supervisorReportsEnabled = enabled) }
     viewModelScope.launch { prefsRepository.setSupervisorReportsEnabled(enabled) }
+  }
+
+  fun setBiometricLockEnabled(enabled: Boolean) {
+    _uiState.update { it.copy(biometricLockEnabled = enabled, isPatternUnlocked = true) }
+    viewModelScope.launch {
+      prefsRepository.setBiometricLockEnabled(enabled)
+      com.example.data.local.SabttimeDatabase.getInstance(appContext).auditLogDao().insert(
+        com.example.data.local.entity.AuditLogEntity(
+          action = if (enabled) "BIOMETRIC_ENABLED" else "BIOMETRIC_DISABLED",
+          actorRole = _uiState.value.activeRole.name,
+          targetType = "SECURITY",
+          summary = if (enabled) "ورود بیومتریک فعال شد" else "ورود بیومتریک غیرفعال شد",
+        )
+      )
+    }
+  }
+
+  fun setActiveRole(role: com.example.data.local.entity.UserRole) {
+    _uiState.update { it.copy(activeRole = role) }
+    viewModelScope.launch {
+      prefsRepository.setActiveRoleName(role.name)
+      com.example.data.local.SabttimeDatabase.getInstance(appContext).auditLogDao().insert(
+        com.example.data.local.entity.AuditLogEntity(
+          action = "ROLE_SWITCHED",
+          actorRole = role.name,
+          targetType = "USER_ROLE",
+          summary = "تغییر نقش فعال به «${role.titleFa}»",
+        )
+      )
+    }
+  }
+
+  fun setNewsAutoRefresh(enabled: Boolean, intervalMinutes: Int) {
+    _uiState.update {
+      it.copy(newsAutoRefreshEnabled = enabled, newsRefreshIntervalMinutes = intervalMinutes)
+    }
+    viewModelScope.launch { prefsRepository.setNewsAutoRefresh(enabled, intervalMinutes) }
   }
 
   fun onMyketPurchaseVerified(verified: MyketPurchaseResult.Verified) {

@@ -36,6 +36,10 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -51,6 +55,7 @@ import com.example.core.designsystem.SabttimeFontSpec
 import com.example.core.designsystem.SabttimeFonts
 import com.example.core.designsystem.SabttimeThemeSpec
 import com.example.core.designsystem.SabttimeThemes
+import com.example.core.designsystem.ThemeFamily
 import com.example.core.edition.AppEdition
 import com.example.core.edition.EditionConfig
 import com.example.ui.SabttimeUiState
@@ -97,40 +102,79 @@ fun SettingsThemesSubPage(
   activeTheme: SabttimeThemeSpec,
   onSelectTheme: (SabttimeThemeSpec) -> Unit,
 ) {
-  val freeThemes = SabttimeThemes.all.filter { !it.isPro }
-  val proThemes = SabttimeThemes.all.filter { it.isPro }
+  var selectedFamily by remember { mutableStateOf<ThemeFamily?>(null) }
+  val activeFamily = selectedFamily
+  val filtered =
+    if (activeFamily == null) SabttimeThemes.all
+    else SabttimeThemes.byFamily(activeFamily)
+  val freeThemes = filtered.filter { !it.isPro }
+  val proThemes = filtered.filter { it.isPro }
 
-  SabttimeThemedCard(theme = activeTheme, headerBandTitle = "تم و تغییر هم‌زمان ظاهر (${PersianDigits.formatInt(3)} رایگان + ${PersianDigits.formatInt(6)} پولی)") {
+  SabttimeThemedCard(theme = activeTheme, headerBandTitle = "تم‌های کلاسیک، مینیمال و شیشه‌ای") {
     Text(
-      text = "با انتخاب هر تم (رایگان یا پولی)، شکل آیکون‌ها، چیدمان کارت‌ها و فونت متناسب آن به‌طور هم‌زمان تغییر می‌کنند. در بخش «فونت فارسی» نیز می‌توانید فونت دلخواه خود را جداگانه انتخاب کنید.",
+      text = "تم‌ها در سه خانواده Classic (کلاسیک)، Minimal (مینیمال) و Glass (شیشه‌ای) دسته‌بندی شده‌اند. با انتخاب هر تم، چیدمان کارت‌ها، آیکون‌ها و فونت متناسب به‌طور واقعی تغییر می‌کنند.",
       style = MaterialTheme.typography.bodySmall,
       color = MaterialTheme.colorScheme.onSurfaceVariant,
     )
-    GroupLabel("تم‌های رایگان (${PersianDigits.formatInt(freeThemes.size)})")
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-      freeThemes.forEach { spec ->
-        ThemeOptionRow(
-          themeSpec = spec,
-          isSelected = uiState.activeTheme.id == spec.id,
-          isLocked = false,
-          onClick = { onSelectTheme(spec) },
+    androidx.compose.foundation.lazy.LazyRow(
+      horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+      item {
+        androidx.compose.material3.FilterChip(
+          selected = selectedFamily == null,
+          onClick = { selectedFamily = null },
+          label = { Text("همه (${PersianDigits.formatInt(SabttimeThemes.all.size)})") },
+          modifier = Modifier.testTag("theme_filter_all"),
         )
+      }
+      com.example.core.designsystem.ThemeFamily.entries.forEach { family ->
+        item {
+          androidx.compose.material3.FilterChip(
+            selected = selectedFamily == family,
+            onClick = { selectedFamily = family },
+            label = { Text(family.titleFa) },
+            modifier = Modifier.testTag("theme_filter_${family.name.lowercase()}"),
+          )
+        }
+      }
+    }
+    selectedFamily?.let { fam ->
+      Text(
+        text = fam.subtitleFa,
+        style = MaterialTheme.typography.labelMedium,
+        color = MaterialTheme.colorScheme.primary,
+      )
+    }
+
+    if (freeThemes.isNotEmpty()) {
+      GroupLabel("تم‌های رایگان (${PersianDigits.formatInt(freeThemes.size)})")
+      Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        freeThemes.forEach { spec ->
+          ThemeOptionRow(
+            themeSpec = spec,
+            isSelected = uiState.activeTheme.id == spec.id,
+            isLocked = false,
+            onClick = { onSelectTheme(spec) },
+          )
+        }
       }
     }
 
-    Spacer(modifier = Modifier.height(6.dp))
-    GroupLabel(
-      "تم‌های حرفه‌ای / PRO (${PersianDigits.formatInt(proThemes.size)})" +
-        if (uiState.isProUnlocked) " • باز" else " • قفل مایکت",
-    )
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-      proThemes.forEach { spec ->
-        ThemeOptionRow(
-          themeSpec = spec,
-          isSelected = uiState.activeTheme.id == spec.id,
-          isLocked = !uiState.isProUnlocked,
-          onClick = { onSelectTheme(spec) },
-        )
+    if (proThemes.isNotEmpty()) {
+      Spacer(modifier = Modifier.height(6.dp))
+      GroupLabel(
+        "تم‌های حرفه‌ای / PRO (${PersianDigits.formatInt(proThemes.size)})" +
+          if (uiState.isProUnlocked) " • باز" else " • قفل مایکت",
+      )
+      Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        proThemes.forEach { spec ->
+          ThemeOptionRow(
+            themeSpec = spec,
+            isSelected = uiState.activeTheme.id == spec.id,
+            isLocked = !uiState.isProUnlocked,
+            onClick = { onSelectTheme(spec) },
+          )
+        }
       }
     }
   }

@@ -38,13 +38,26 @@ data class BackupSnapshotMeta(
 data class BackupRestoreSummary(
   val totalRecordsRestored: Int,
   val sourceLabel: String,
+  val safetySnapshotFileName: String? = null,
+)
+
+data class BackupPreview(
+  val schemaVersion: Int,
+  val totalRecords: Int,
+  val attendanceCount: Int,
+  val salaryConfigsCount: Int,
+  val teamMembersCount: Int,
+  val enterpriseRecordsCount: Int,
+  val isValid: Boolean,
+  val errorMessage: String = "",
 )
 
 /**
- * Multi-version offline JSON backup & restore engine for all 7 Sabttime Room tables.
+ * Multi-version offline JSON backup & restore engine (v1 & v2 compatible)
+ * for all Sabttime Room tables with pre-restore validation & safety snapshot.
  */
 object BackupManager {
-  private const val SCHEMA_VERSION = 1
+  private const val SCHEMA_VERSION = 2
   private val BACKUP_DIR: String
     get() = "sabttime_backups${com.example.core.edition.EditionConfig.storageSuffix}"
   private val DOWNLOAD_SUBFOLDER: String
@@ -165,22 +178,98 @@ object BackupManager {
       }
     }
 
-  suspend fun restoreFromSnapshot(context: Context, fileName: String): BackupRestoreSummary =
+  suspend fun previewSnapshot(context: Context, fileName: String): BackupPreview =
     withContext(Dispatchers.IO) {
       val file = File(File(context.filesDir, BACKUP_DIR), fileName)
-      val jsonText = file.readText(Charsets.UTF_8)
-      val count = restoreJsonIntoDatabase(SabttimeDatabase.getInstance(context), jsonText)
-      BackupRestoreSummary(totalRecordsRestored = count, sourceLabel = fileName)
+      runCatching { previewJson(file.readText(Charsets.UTF_8)) }
+        .getOrElse {
+          BackupPreview(0, 0, 0, 0, 0, 0, false, it.message ?: "خطا در خواندن فایل بکاپ")
+        }
     }
 
-  suspend fun restoreFromUri(context: Context, uri: Uri): BackupRestoreSummary =
+  suspend fun previewUri(context: Context, uri: Uri): BackupPreview =
+    withContext(Dispatchers.IO) {
+      runCatching {
+        val text =
+          context.contentResolver.openInputStream(uri)?.bufferedReader(Charsets.UTF_8)?.use {
+            it.readText()
+          } ?: throw IllegalArgumentException("امکان خواندن فایل انتخابی وجود ندارد.")
+        previewJson(text)
+      }.getOrElse {
+        BackupPreview(0, 0, 0, 0, 0, 0, false, it.message ?: "فایل معتبر نیست.")
+      }
+    }
+
+  fun previewJson(jsonText: String): BackupPreview {
+    val root =
+      runCatching { JSONObject(jsonText) }.getOrElse {
+        return BackupPreview(0, 0, 0, 0, 0, 0, false, "فایل JSON معتبر نیست.")
+      }
+    val version = root.optInt("schemaVersion", -1)
+    if (version < 1) {
+      return BackupPreview(0, 0, 0, 0, 0, 0, false, "نسخه ساختار فایل پشتیبان نامعتبر است.")
+    }
+    val att = root.optJSONArray("attendanceRecords")?.length() ?: 0
+    val cfg = root.optJSONArray("monthlySalaryConfigs")?.length() ?: 0
+    val members = root.optJSONArray("teamMembers")?.length() ?: 0
+    val ent = EnterpriseBackupCodec.tableKeys.sumOf { root.optJSONArray(it)?.length() ?: 0 }
+    return BackupPreview(
+      schemaVersion = version,
+      totalRecords = countRecordsInJson(root),
+      attendanceCount = att,
+      salaryConfigsCount = cfg,
+      teamMembersCount = members,
+      enterpriseRecordsCount = ent,
+      isValid = true,
+    )
+  }
+
+  suspend fun restoreFromSnapshot(
+    context: Context,
+    fileName: String,
+    mergeOnly: Boolean = false,
+  ): BackupRestoreSummary =
+    withContext(Dispatchers.IO) {
+      val safety = if (!mergeOnly) createSnapshot(context).fileName else null
+      val file = File(File(context.filesDir, BACKUP_DIR), fileName)
+      val jsonText = file.readText(Charsets.UTF_8)
+      val count =
+        restoreJsonIntoDatabase(
+          SabttimeDatabase.getInstance(context),
+          jsonText,
+          clearExisting = !mergeOnly,
+        )
+      BackupRestoreSummary(
+        totalRecordsRestored = count,
+        sourceLabel = fileName,
+        safetySnapshotFileName = safety,
+      )
+    }
+
+  suspend fun restoreFromUri(
+    context: Context,
+    uri: Uri,
+    mergeOnly: Boolean = false,
+  ): BackupRestoreSummary =
     withContext(Dispatchers.IO) {
       val jsonText =
         context.contentResolver.openInputStream(uri)?.bufferedReader(Charsets.UTF_8)?.use {
           it.readText()
         } ?: throw IllegalArgumentException("امکان خواندن فایل انتخابی وجود ندارد.")
-      val count = restoreJsonIntoDatabase(SabttimeDatabase.getInstance(context), jsonText)
-      BackupRestoreSummary(totalRecordsRestored = count, sourceLabel = uri.lastPathSegment ?: "فایل انتخابی")
+      val preview = previewJson(jsonText)
+      if (!preview.isValid) throw IllegalArgumentException(preview.errorMessage)
+      val safety = if (!mergeOnly) createSnapshot(context).fileName else null
+      val count =
+        restoreJsonIntoDatabase(
+          SabttimeDatabase.getInstance(context),
+          jsonText,
+          clearExisting = !mergeOnly,
+        )
+      BackupRestoreSummary(
+        totalRecordsRestored = count,
+        sourceLabel = uri.lastPathSegment ?: "فایل انتخابی",
+        safetySnapshotFileName = safety,
+      )
     }
 
   fun serializeEntitiesToJsonString(
@@ -238,6 +327,8 @@ object BackupManager {
               put("status", a.status)
               put("note", a.note)
               put("isManualOverride", a.isManualOverride)
+              put("companyId", a.companyId ?: JSONObject.NULL)
+              put("employeeId", a.employeeId ?: JSONObject.NULL)
               put("updatedAt", a.updatedAt)
             }
           )
@@ -316,6 +407,8 @@ object BackupManager {
               put("loanInstallmentIsPercent", c.loanInstallmentIsPercent)
               put("otherDeductionsValue", c.otherDeductionsValue)
               put("otherDeductionsIsPercent", c.otherDeductionsIsPercent)
+              put("companyId", c.companyId ?: JSONObject.NULL)
+              put("periodId", c.periodId ?: JSONObject.NULL)
               put("updatedAt", c.updatedAt)
             }
           )
@@ -413,6 +506,9 @@ object BackupManager {
               put("defaultCheckOutMinute", m.defaultCheckOutMinute)
               put("ratingPoints", m.ratingPoints)
               put("ratingNote", m.ratingNote)
+              put("companyId", m.companyId ?: JSONObject.NULL)
+              put("supervisorId", m.supervisorId ?: JSONObject.NULL)
+              put("role", m.role)
               put("createdAt", m.createdAt)
               put("updatedAt", m.updatedAt)
             }
@@ -482,7 +578,7 @@ object BackupManager {
     val teamMembers = db.supervisorDao().observeAllMembers().first()
     val memberAtt = db.supervisorDao().observeAllMemberRecords().first()
     val specialDates = db.supervisorDao().observeAllSpecialDates().first()
-    return JSONObject(
+    val root = JSONObject(
       serializeEntitiesToJsonString(
         shifts = shifts,
         attendance = attendance,
@@ -496,9 +592,15 @@ object BackupManager {
         memberSpecialDates = specialDates,
       )
     )
+    EnterpriseBackupCodec.appendEnterpriseTables(db, root)
+    return root
   }
 
-  private suspend fun restoreJsonIntoDatabase(db: SabttimeDatabase, jsonText: String): Int {
+  private suspend fun restoreJsonIntoDatabase(
+    db: SabttimeDatabase,
+    jsonText: String,
+    clearExisting: Boolean = true,
+  ): Int {
     val root = JSONObject(jsonText)
     if (!root.has("schemaVersion")) {
       throw IllegalArgumentException("فایل پشتیبان معتبر نیست.")
@@ -517,16 +619,18 @@ object BackupManager {
 
     var total = 0
     db.withTransaction {
-      db.workShiftDao().clearAll()
-      db.attendanceDao().clearAll()
-      db.leaveDao().clearAll()
-      db.salaryDao().clearConfigs()
-      db.salaryDao().clearCustomItems()
-      db.calendarEventDao().clearAll()
-      db.prayerSettingsDao().clearAll()
-      db.supervisorDao().clearMembers()
-      db.supervisorDao().clearMemberRecords()
-      db.supervisorDao().clearSpecialDates()
+      if (clearExisting) {
+        db.workShiftDao().clearAll()
+        db.attendanceDao().clearAll()
+        db.leaveDao().clearAll()
+        db.salaryDao().clearConfigs()
+        db.salaryDao().clearCustomItems()
+        db.calendarEventDao().clearAll()
+        db.prayerSettingsDao().clearAll()
+        db.supervisorDao().clearMembers()
+        db.supervisorDao().clearMemberRecords()
+        db.supervisorDao().clearSpecialDates()
+      }
 
       for (i in 0 until shiftsArr.length()) {
         val o = shiftsArr.getJSONObject(i)
@@ -564,6 +668,8 @@ object BackupManager {
               status = o.optString("status", "PRESENT"),
               note = o.optString("note", ""),
               isManualOverride = o.optBoolean("isManualOverride", false),
+              companyId = if (o.isNull("companyId")) null else o.optLong("companyId"),
+              employeeId = if (o.isNull("employeeId")) null else o.optLong("employeeId"),
               updatedAt = o.optLong("updatedAt", System.currentTimeMillis()),
             )
           )
@@ -638,6 +744,8 @@ object BackupManager {
               loanInstallmentIsPercent = o.optBoolean("loanInstallmentIsPercent", false),
               otherDeductionsValue = o.optString("otherDeductionsValue", "0"),
               otherDeductionsIsPercent = o.optBoolean("otherDeductionsIsPercent", false),
+              companyId = if (o.isNull("companyId")) null else o.optLong("companyId"),
+              periodId = if (o.isNull("periodId")) null else o.optLong("periodId"),
               updatedAt = o.optLong("updatedAt", System.currentTimeMillis()),
             )
           )
@@ -730,6 +838,9 @@ object BackupManager {
               defaultCheckOutMinute = o.optInt("defaultCheckOutMinute", 16 * 60),
               ratingPoints = o.optInt("ratingPoints", 80),
               ratingNote = o.optString("ratingNote", ""),
+              companyId = if (o.isNull("companyId")) null else o.optLong("companyId"),
+              supervisorId = if (o.isNull("supervisorId")) null else o.optLong("supervisorId"),
+              role = o.optString("role", "EMPLOYEE"),
               createdAt = o.optLong("createdAt", System.currentTimeMillis()),
               updatedAt = o.optLong("updatedAt", System.currentTimeMillis()),
             )
@@ -779,6 +890,8 @@ object BackupManager {
           )
         total++
       }
+
+      total += EnterpriseBackupCodec.restoreEnterpriseTables(db, root, clearExisting)
     }
     return total
   }
@@ -795,7 +908,7 @@ object BackupManager {
         "teamMembers",
         "memberAttendanceRecords",
         "memberSpecialDates",
-      )
+      ) + EnterpriseBackupCodec.tableKeys
     var count = arrKeys.sumOf { root.optJSONArray(it)?.length() ?: 0 }
     if (root.has("prayerSettings")) count++
     return count

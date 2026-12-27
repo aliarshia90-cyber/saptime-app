@@ -15,12 +15,15 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Fingerprint
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
@@ -31,13 +34,16 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.fragment.app.FragmentActivity
 import com.example.core.calendar.PersianDigits
 import com.example.core.designsystem.LocalSabttimeTheme
 import com.example.core.preferences.UserPreferencesRepository
+import com.example.core.security.BiometricHelper
 import kotlin.math.hypot
 
 @Composable
@@ -140,12 +146,40 @@ fun PatternLockGrid(
 @Composable
 fun PatternLockGateScreen(
   storedHash: String,
+  biometricEnabled: Boolean = false,
   onUnlocked: () -> Unit,
   modifier: Modifier = Modifier,
 ) {
   val theme = LocalSabttimeTheme.current
+  val context = LocalContext.current
+  val activity = context as? FragmentActivity
+  val canUseBiometric = remember(context, biometricEnabled) {
+    biometricEnabled && activity != null && BiometricHelper.isAvailable(context)
+  }
   var isError by remember { mutableStateOf(false) }
   var statusText by remember { mutableStateOf("برای ورود به ثبتایم الگوی خود را رسم کنید") }
+
+  val triggerBiometric: () -> Unit = {
+    if (activity != null && canUseBiometric) {
+      BiometricHelper.promptAuthenticate(
+        activity = activity,
+        onSuccess = {
+          isError = false
+          onUnlocked()
+        },
+        onError = { msg ->
+          isError = true
+          statusText = msg
+        },
+      )
+    }
+  }
+
+  LaunchedEffect(canUseBiometric) {
+    if (canUseBiometric) {
+      triggerBiometric()
+    }
+  }
 
   SabttimeThemedBackdrop(theme = theme, modifier = modifier.fillMaxSize()) {
     Column(
@@ -185,21 +219,38 @@ fun PatternLockGateScreen(
         textAlign = TextAlign.Center,
       )
       Spacer(modifier = Modifier.height(24.dp))
-      PatternLockGrid(
-        isError = isError,
-        onPatternCompleted = { nodes ->
-          if (nodes.size < 4) {
-            isError = true
-            statusText = "الگو باید حداقل شامل ${PersianDigits.formatInt(4)} نقطه باشد"
-          } else if (UserPreferencesRepository.verifyPattern(nodes, storedHash)) {
-            isError = false
-            onUnlocked()
-          } else {
-            isError = true
-            statusText = "الگو نادرست است؛ لطفاً دوباره تلاش کنید"
-          }
-        },
-      )
+      if (storedHash.isNotBlank()) {
+        PatternLockGrid(
+          isError = isError,
+          onPatternCompleted = { nodes ->
+            if (nodes.size < 4) {
+              isError = true
+              statusText = "الگو باید حداقل شامل ${PersianDigits.formatInt(4)} نقطه باشد"
+            } else if (UserPreferencesRepository.verifyPattern(nodes, storedHash)) {
+              isError = false
+              onUnlocked()
+            } else {
+              isError = true
+              statusText = "الگو نادرست است؛ لطفاً دوباره تلاش کنید"
+            }
+          },
+        )
+      }
+      if (canUseBiometric) {
+        Spacer(modifier = Modifier.height(18.dp))
+        OutlinedButton(
+          onClick = triggerBiometric,
+          modifier = Modifier.height(48.dp).testTag("biometric_unlock_button"),
+        ) {
+          Icon(
+            imageVector = Icons.Rounded.Fingerprint,
+            contentDescription = "ورود بیومتریک",
+            modifier = Modifier.size(20.dp),
+          )
+          Spacer(modifier = Modifier.size(8.dp))
+          Text("ورود با اثر انگشت / چهره")
+        }
+      }
     }
   }
 }

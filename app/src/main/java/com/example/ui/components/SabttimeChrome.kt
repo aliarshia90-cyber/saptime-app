@@ -15,8 +15,15 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ExitToApp
 import androidx.compose.material.icons.automirrored.rounded.VolumeOff
@@ -39,6 +46,7 @@ import androidx.compose.material3.NavigationRailItem
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -297,101 +305,118 @@ fun SabttimeBottomBar(
   modifier: Modifier = Modifier,
 ) {
   val theme = LocalSabttimeTheme.current
-  val isFloating =
-    theme.chromeStyle == ThemeChromeStyle.FLOATING_CAPSULE ||
+  val isGlass =
+    theme.family == com.example.core.designsystem.ThemeFamily.GLASS ||
+      theme.chromeStyle == ThemeChromeStyle.FLOATING_CAPSULE ||
       theme.chromeStyle == ThemeChromeStyle.GLASS_AURORA
   val isBrutalist = theme.chromeStyle == ThemeChromeStyle.BLUEPRINT_TERMINAL
+  val listState = rememberLazyListState()
+  val activeIndex = SabttimeDestination.entries.indexOf(currentDestination).coerceAtLeast(0)
 
-  if (isFloating) {
-    Box(
-      modifier =
-        modifier
-          .fillMaxWidth()
-          .navigationBarsPadding()
-          .padding(horizontal = 8.dp, vertical = 8.dp)
-    ) {
-      Surface(
-        shape = RoundedCornerShape(26.dp),
-        color = MaterialTheme.colorScheme.surface.copy(alpha = 0.92f),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.35f)),
-        shadowElevation = 8.dp,
-      ) {
-        NavigationBar(
-          containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0f),
-          tonalElevation = 0.dp,
-          windowInsets = WindowInsets(0, 0, 0, 0),
-        ) {
-          SabttimeNavItems(currentDestination, onNavigate, isProUnlocked)
-        }
-      }
-    }
-  } else {
-    Surface(
-      modifier = modifier,
-      border =
-        if (isBrutalist) BorderStroke(1.8.dp, MaterialTheme.colorScheme.outline) else null,
-    ) {
-      NavigationBar(
-        containerColor = MaterialTheme.colorScheme.surface,
-        tonalElevation = if (isBrutalist) 0.dp else 4.dp,
-        windowInsets = WindowInsets.navigationBars,
-      ) {
-        SabttimeNavItems(currentDestination, onNavigate, isProUnlocked)
-      }
-    }
+  LaunchedEffect(activeIndex) {
+    listState.animateScrollToItem(activeIndex)
   }
-}
 
-@Composable
-private fun androidx.compose.foundation.layout.RowScope.SabttimeNavItems(
-  currentDestination: SabttimeDestination,
-  onNavigate: (SabttimeDestination) -> Unit,
-  isProUnlocked: Boolean,
-) {
-  val theme = LocalSabttimeTheme.current
-  SabttimeDestination.entries.forEach { destination ->
-    val selected = currentDestination == destination
-    val showProLock = destination == SabttimeDestination.SUPERVISOR && !isProUnlocked
-    NavigationBarItem(
-      selected = selected,
-      onClick = { onNavigate(destination) },
-      modifier = Modifier.testTag("nav_${destination.route}"),
-      icon = {
-        Box(contentAlignment = Alignment.TopStart) {
-          Icon(
-            imageVector = destination.iconFor(selected, theme.iconStyle),
-            contentDescription = destination.labelFa,
-            modifier = Modifier.size(19.dp),
-          )
-          if (showProLock) {
-            Icon(
-              imageVector = Icons.Rounded.Lock,
-              contentDescription = "نیازمند نسخه PRO",
-              tint = MaterialTheme.colorScheme.secondary,
-              modifier = Modifier.size(10.dp),
-            )
+  val barShape =
+    when {
+      isGlass -> RoundedCornerShape(26.dp)
+      isBrutalist -> RoundedCornerShape(4.dp)
+      else -> RoundedCornerShape(0.dp)
+    }
+
+  val outerMod =
+    if (isGlass) {
+      modifier
+        .fillMaxWidth()
+        .navigationBarsPadding()
+        .padding(horizontal = 8.dp, vertical = 6.dp)
+    } else {
+      modifier.fillMaxWidth()
+    }
+
+  Box(modifier = outerMod) {
+    Surface(
+      modifier = Modifier.fillMaxWidth(),
+      shape = barShape,
+      color =
+        if (isGlass) MaterialTheme.colorScheme.surface.copy(alpha = 0.88f)
+        else MaterialTheme.colorScheme.surface,
+      border =
+        when {
+          isBrutalist -> BorderStroke(1.8.dp, MaterialTheme.colorScheme.outline)
+          isGlass -> BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.30f))
+          else -> BorderStroke(0.5.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.25f))
+        },
+      tonalElevation = if (isBrutalist) 0.dp else 4.dp,
+      shadowElevation = if (isGlass) 8.dp else 2.dp,
+    ) {
+      val innerPaddingMod =
+        if (isGlass) Modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 6.dp)
+        else Modifier.fillMaxWidth().windowInsetsPadding(WindowInsets.navigationBars).padding(horizontal = 6.dp, vertical = 6.dp)
+
+      LazyRow(
+        state = listState,
+        modifier = innerPaddingMod,
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+      ) {
+        itemsIndexed(SabttimeDestination.entries) { _, destination ->
+          val selected = currentDestination == destination
+          val showProLock = destination == SabttimeDestination.SUPERVISOR && !isProUnlocked
+          Surface(
+            modifier =
+              Modifier
+                .widthIn(min = 66.dp)
+                .clip(RoundedCornerShape(if (isBrutalist) 4.dp else 18.dp))
+                .clickable { onNavigate(destination) }
+                .testTag("nav_${destination.route}"),
+            shape = RoundedCornerShape(if (isBrutalist) 4.dp else 18.dp),
+            color =
+              if (selected) MaterialTheme.colorScheme.primaryContainer
+              else Color.Transparent,
+          ) {
+            Column(
+              modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+              horizontalAlignment = Alignment.CenterHorizontally,
+              verticalArrangement = Arrangement.spacedBy(2.dp),
+            ) {
+              Box(contentAlignment = Alignment.TopStart) {
+                Icon(
+                  imageVector = destination.iconFor(selected, theme.iconStyle),
+                  contentDescription = destination.labelFa,
+                  tint =
+                    if (selected) MaterialTheme.colorScheme.onPrimaryContainer
+                    else MaterialTheme.colorScheme.onSurfaceVariant,
+                  modifier = Modifier.size(21.dp),
+                )
+                if (showProLock) {
+                  Icon(
+                    imageVector = Icons.Rounded.Lock,
+                    contentDescription = "نیازمند نسخه PRO",
+                    tint = MaterialTheme.colorScheme.secondary,
+                    modifier = Modifier.size(10.dp),
+                  )
+                }
+              }
+              Text(
+                text = destination.labelFa,
+                style =
+                  MaterialTheme.typography.labelSmall.copy(
+                    fontSize = 10.5.sp,
+                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                  ),
+                color =
+                  if (selected) MaterialTheme.colorScheme.primary
+                  else MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                softWrap = false,
+                overflow = TextOverflow.Ellipsis,
+              )
+            }
           }
         }
-      },
-      label = {
-        Text(
-          text = destination.labelFa,
-          style = MaterialTheme.typography.labelSmall.copy(fontSize = 8.5.sp),
-          maxLines = 1,
-          softWrap = false,
-          overflow = TextOverflow.Ellipsis,
-        )
-      },
-      alwaysShowLabel = true,
-      colors =
-        NavigationBarItemDefaults.colors(
-          selectedIconColor = MaterialTheme.colorScheme.onPrimaryContainer,
-          selectedTextColor = MaterialTheme.colorScheme.primary,
-          indicatorColor = MaterialTheme.colorScheme.primaryContainer,
-          unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
-          unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant,
-        ),
-    )
+      }
+    }
   }
 }
 
@@ -406,28 +431,33 @@ fun SabttimeNavigationRail(
     modifier = modifier.background(MaterialTheme.colorScheme.surface),
     containerColor = MaterialTheme.colorScheme.surface,
   ) {
-    Spacer(modifier = Modifier.size(12.dp))
-    SabttimeDestination.entries.forEach { destination ->
-      val selected = currentDestination == destination
-      NavigationRailItem(
-        selected = selected,
-        onClick = { onNavigate(destination) },
-        modifier = Modifier.testTag("rail_${destination.route}").padding(vertical = 2.dp),
-        icon = {
-          Icon(
-            imageVector = destination.iconFor(selected, theme.iconStyle),
-            contentDescription = destination.labelFa,
-          )
-        },
-        label = {
-          Text(
-            text = destination.labelFa,
-            style = MaterialTheme.typography.labelSmall,
-            maxLines = 1,
-            softWrap = false,
-          )
-        },
-      )
+    Column(
+      modifier = Modifier.verticalScroll(rememberScrollState()),
+      horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+      Spacer(modifier = Modifier.size(8.dp))
+      SabttimeDestination.entries.forEach { destination ->
+        val selected = currentDestination == destination
+        NavigationRailItem(
+          selected = selected,
+          onClick = { onNavigate(destination) },
+          modifier = Modifier.testTag("rail_${destination.route}").padding(vertical = 2.dp),
+          icon = {
+            Icon(
+              imageVector = destination.iconFor(selected, theme.iconStyle),
+              contentDescription = destination.labelFa,
+            )
+          },
+          label = {
+            Text(
+              text = destination.labelFa,
+              style = MaterialTheme.typography.labelSmall,
+              maxLines = 1,
+              softWrap = false,
+            )
+          },
+        )
+      }
     }
   }
 }

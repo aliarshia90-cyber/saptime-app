@@ -21,6 +21,7 @@ enum class AttendanceStatus(val titleFa: String) {
   ABSENT("غیبت"),
   HOLIDAY("تعطیل"),
   LEAVE("مرخصی"),
+  MISSION("مأموریت"),
 }
 
 @Entity(tableName = "attendance_records")
@@ -37,6 +38,8 @@ data class AttendanceRecordEntity(
   val status: String = AttendanceStatus.PRESENT.name,
   val note: String = "",
   val isManualOverride: Boolean = false,
+  val companyId: Long? = null,
+  val employeeId: Long? = null,
   val updatedAt: Long = System.currentTimeMillis(),
 )
 
@@ -109,6 +112,8 @@ data class MonthlySalaryConfigEntity(
   val loanInstallmentIsPercent: Boolean = false,
   val otherDeductionsValue: String = "0",
   val otherDeductionsIsPercent: Boolean = false,
+  val companyId: Long? = null,
+  val periodId: Long? = null,
   val updatedAt: Long = System.currentTimeMillis(),
 )
 
@@ -164,6 +169,8 @@ enum class MemberRecordStatus(val titleFa: String) {
   ABSENT("غیبت"),
   LEAVE_DAILY("مرخصی روزانه"),
   LEAVE_HOURLY("مرخصی ساعتی"),
+  MISSION("مأموریت"),
+  HOLIDAY("تعطیل‌کاری"),
 }
 
 @Entity(tableName = "team_members")
@@ -185,6 +192,9 @@ data class TeamMemberEntity(
   val defaultCheckOutMinute: Int = 16 * 60,
   val ratingPoints: Int = 80,
   val ratingNote: String = "",
+  val companyId: Long? = null,
+  val supervisorId: Long? = null,
+  val role: String = "EMPLOYEE",
   val createdAt: Long = System.currentTimeMillis(),
   val updatedAt: Long = System.currentTimeMillis(),
 )

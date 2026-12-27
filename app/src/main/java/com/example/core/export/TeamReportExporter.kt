@@ -308,14 +308,11 @@ object TeamReportExporter {
     totalPayrollRial: BigDecimal,
   ): ByteArray {
     val doc = PdfDocument()
-    val pageInfo = PdfDocument.PageInfo.Builder(595, 842, 1).create()
-    val page = doc.startPage(pageInfo)
-    val canvas = page.canvas
     val tf = loadPersianTypeface(context)
+    val itemsPerPage = 14
+    val totalPages = if (members.isEmpty()) 1 else ((members.size + itemsPerPage - 1) / itemsPerPage)
 
     val headerPaint = Paint().apply { color = Color.parseColor("#0A6C74") }
-    canvas.drawRect(0f, 0f, 595f, 92f, headerPaint)
-
     val titlePaint =
       Paint(Paint.ANTI_ALIAS_FLAG).apply {
         color = Color.WHITE
@@ -330,14 +327,6 @@ object TeamReportExporter {
         typeface = tf
         textAlign = Paint.Align.RIGHT
       }
-    canvas.drawText("گزارش جامع سرپرست - ثبتایم (SABTTIME)", 560f, 40f, titlePaint)
-    canvas.drawText(
-      "سرپرست: ${supervisorName.ifBlank { "ثبت‌نشده" }} • $monthName ${PersianDigits.formatInt(year)} • ${EditionConfig.CREATOR_NAME}",
-      560f,
-      66f,
-      subPaint,
-    )
-
     val rowTitle =
       Paint(Paint.ANTI_ALIAS_FLAG).apply {
         color = Color.parseColor("#0F2329")
@@ -361,33 +350,54 @@ object TeamReportExporter {
       }
     val linePaint = Paint().apply { color = Color.parseColor("#D8E2E6"); strokeWidth = 0.8f }
 
-    var y = 128f
-    if (members.isEmpty()) {
-      canvas.drawText("عضوی ثبت نشده است.", 560f, y, rowTitle)
-    } else {
-      members.take(15).forEach { item ->
-        val m = item.member
-        canvas.drawText("${m.fullName} — ${m.roleTitle.ifBlank { "عضو تیم" }}", 560f, y, rowTitle)
-        canvas.drawText(
-          "امتیاز: ${PersianDigits.formatInt(m.ratingPoints)} | کارکرد: ${PersianDigits.formatMinutesAsHoursMinutes(item.workedMinutesMonth)} | غیبت: ${PersianDigits.formatInt(item.absentDaysMonth)} | مرخصی: ${PersianDigits.convert(String.format("%.1f", item.leaveDaysTotal))} روز",
-          560f,
-          y + 15f,
-          rowSub,
-        )
-        canvas.drawText(PayrollCalculator.formatRial(item.estimatedCompensationRial), 35f, y + 8f, valPaint)
-        canvas.drawLine(35f, y + 24f, 560f, y + 24f, linePaint)
-        y += 42f
+    for (pageIdx in 0 until totalPages) {
+      val pageInfo = PdfDocument.PageInfo.Builder(595, 842, pageIdx + 1).create()
+      val page = doc.startPage(pageInfo)
+      val canvas = page.canvas
+
+      canvas.drawRect(0f, 0f, 595f, 92f, headerPaint)
+      canvas.drawText("گزارش جامع سرپرست - ثبتایم (SABTTIME)", 560f, 40f, titlePaint)
+      canvas.drawText(
+        "سرپرست: ${supervisorName.ifBlank { "ثبت‌نشده" }} • $monthName ${PersianDigits.formatInt(year)} • صفحه ${PersianDigits.formatInt(pageIdx + 1)} از ${PersianDigits.formatInt(totalPages)}",
+        560f,
+        66f,
+        subPaint,
+      )
+
+      var y = 128f
+      if (members.isEmpty()) {
+        canvas.drawText("عضوی ثبت نشده است.", 560f, y, rowTitle)
+      } else {
+        val from = pageIdx * itemsPerPage
+        val to = minOf(from + itemsPerPage, members.size)
+        for (i in from until to) {
+          val item = members[i]
+          val m = item.member
+          canvas.drawText("${PersianDigits.formatInt(i + 1)}. ${m.fullName} — ${m.roleTitle.ifBlank { "عضو تیم" }}", 560f, y, rowTitle)
+          canvas.drawText(
+            "امتیاز: ${PersianDigits.formatInt(m.ratingPoints)} | کارکرد: ${PersianDigits.formatMinutesAsHoursMinutes(item.workedMinutesMonth)} | غیبت: ${PersianDigits.formatInt(item.absentDaysMonth)} | مرخصی: ${PersianDigits.convert(String.format("%.1f", item.leaveDaysTotal))} روز",
+            560f,
+            y + 15f,
+            rowSub,
+          )
+          canvas.drawText(PayrollCalculator.formatRial(item.estimatedCompensationRial), 35f, y + 8f, valPaint)
+          canvas.drawLine(35f, y + 24f, 560f, y + 24f, linePaint)
+          y += 44f
+        }
       }
+
+      if (pageIdx == totalPages - 1) {
+        canvas.drawText(
+          "تعداد کل اعضا: ${PersianDigits.formatInt(members.size)} نفر • جمع کل حقوق برآوردی تیم: ${PayrollCalculator.formatRial(totalPayrollRial)}",
+          560f,
+          792f,
+          rowTitle,
+        )
+      }
+      canvas.drawText("تولیدشده توسط ثبتایم • ${EditionConfig.CREATOR_NAME}", 560f, 818f, rowSub)
+      doc.finishPage(page)
     }
 
-    canvas.drawText(
-      "جمع کل حقوق برآوردی تیم: ${PayrollCalculator.formatRial(totalPayrollRial)}",
-      560f,
-      805f,
-      rowTitle,
-    )
-
-    doc.finishPage(page)
     val bos = ByteArrayOutputStream()
     doc.writeTo(bos)
     doc.close()

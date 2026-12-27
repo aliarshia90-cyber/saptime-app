@@ -10,6 +10,7 @@ import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import java.io.IOException
 import java.security.MessageDigest
+import java.security.SecureRandom
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.catch
@@ -88,6 +89,11 @@ data class UserPreferences(
   val supervisorChartLayout: SupervisorChartLayout = SupervisorChartLayout.COMBINED_3D,
   val supervisorChartsEnabled: Boolean = true,
   val supervisorReportsEnabled: Boolean = true,
+  // Security & news preferences
+  val biometricLockEnabled: Boolean = false,
+  val activeRoleName: String = "ADMIN",
+  val newsAutoRefreshEnabled: Boolean = false,
+  val newsRefreshIntervalMinutes: Int = 180,
 ) {
   val isPatternLockEnabled: Boolean
     get() = patternLockHash.isNotBlank()
@@ -120,6 +126,10 @@ class UserPreferencesRepository(private val context: Context) {
     val SUPERVISOR_CHART_LAYOUT = stringPreferencesKey("supervisor_chart_layout")
     val SUPERVISOR_CHARTS_ENABLED = booleanPreferencesKey("supervisor_charts_enabled")
     val SUPERVISOR_REPORTS_ENABLED = booleanPreferencesKey("supervisor_reports_enabled")
+    val BIOMETRIC_LOCK_ENABLED = booleanPreferencesKey("biometric_lock_enabled")
+    val ACTIVE_ROLE_NAME = stringPreferencesKey("active_role_name")
+    val NEWS_AUTO_REFRESH_ENABLED = booleanPreferencesKey("news_auto_refresh_enabled")
+    val NEWS_REFRESH_INTERVAL_MIN = androidx.datastore.preferences.core.intPreferencesKey("news_refresh_interval_min")
   }
 
   val userPreferencesFlow: Flow<UserPreferences> =
@@ -158,6 +168,10 @@ class UserPreferencesRepository(private val context: Context) {
           supervisorChartLayout = SupervisorChartLayout.fromId(prefs[Keys.SUPERVISOR_CHART_LAYOUT]),
           supervisorChartsEnabled = prefs[Keys.SUPERVISOR_CHARTS_ENABLED] ?: true,
           supervisorReportsEnabled = prefs[Keys.SUPERVISOR_REPORTS_ENABLED] ?: true,
+          biometricLockEnabled = prefs[Keys.BIOMETRIC_LOCK_ENABLED] ?: false,
+          activeRoleName = prefs[Keys.ACTIVE_ROLE_NAME] ?: "ADMIN",
+          newsAutoRefreshEnabled = prefs[Keys.NEWS_AUTO_REFRESH_ENABLED] ?: false,
+          newsRefreshIntervalMinutes = prefs[Keys.NEWS_REFRESH_INTERVAL_MIN] ?: 180,
         )
       }
       .flowOn(Dispatchers.IO)
@@ -250,7 +264,7 @@ class UserPreferencesRepository(private val context: Context) {
 
   suspend fun setPatternLockNodes(nodes: List<Int>) {
     withContext(Dispatchers.IO) {
-      val hash = if (nodes.isEmpty()) "" else sha256(nodes.joinToString("-"))
+      val hash = if (nodes.isEmpty()) "" else saltedSha256(nodes.joinToString("-"))
       context.sabttimeDataStore.edit { prefs -> prefs[Keys.PATTERN_LOCK_HASH] = hash }
     }
   }
@@ -287,7 +301,7 @@ class UserPreferencesRepository(private val context: Context) {
 
   suspend fun setSupervisorPassword(password: String) {
     withContext(Dispatchers.IO) {
-      val hash = if (password.isBlank()) "" else sha256("sup:$password")
+      val hash = if (password.isBlank()) "" else saltedSha256("sup:$password")
       context.sabttimeDataStore.edit { prefs -> prefs[Keys.SUPERVISOR_PASSWORD_HASH] = hash }
     }
   }
@@ -316,21 +330,67 @@ class UserPreferencesRepository(private val context: Context) {
     }
   }
 
+  suspend fun setBiometricLockEnabled(enabled: Boolean) {
+    withContext(Dispatchers.IO) {
+      context.sabttimeDataStore.edit { prefs -> prefs[Keys.BIOMETRIC_LOCK_ENABLED] = enabled }
+    }
+  }
+
+  suspend fun setActiveRoleName(roleName: String) {
+    withContext(Dispatchers.IO) {
+      context.sabttimeDataStore.edit { prefs -> prefs[Keys.ACTIVE_ROLE_NAME] = roleName }
+    }
+  }
+
+  suspend fun setNewsAutoRefresh(enabled: Boolean, intervalMinutes: Int) {
+    withContext(Dispatchers.IO) {
+      context.sabttimeDataStore.edit { prefs ->
+        prefs[Keys.NEWS_AUTO_REFRESH_ENABLED] = enabled
+        prefs[Keys.NEWS_REFRESH_INTERVAL_MIN] = intervalMinutes.coerceIn(30, 1440)
+      }
+    }
+  }
+
   companion object {
+    private const val SALTED_PREFIX = "v2:"
+
     fun sha256(input: String): String {
       val bytes = MessageDigest.getInstance("SHA-256").digest(input.toByteArray(Charsets.UTF_8))
       return bytes.joinToString("") { "%02x".format(it) }
     }
 
+    fun saltedSha256(input: String): String {
+      val saltBytes = ByteArray(16)
+      SecureRandom().nextBytes(saltBytes)
+      val saltHex = saltBytes.joinToString("") { "%02x".format(it) }
+      val digest = sha256("$saltHex:$input")
+      return "$SALTED_PREFIX$saltHex:$digest"
+    }
+
+    private fun verifySecret(rawInput: String, storedHash: String): Boolean {
+      if (storedHash.startsWith(SALTED_PREFIX)) {
+        val parts = storedHash.removePrefix(SALTED_PREFIX).split(":")
+        if (parts.size != 2) return false
+        val salt = parts[0]
+        val expectedHex = parts[1]
+        return constantTimeEquals(sha256("$salt:$rawInput"), expectedHex)
+      }
+      // Backward compatibility for legacy unsalted SHA-256 hashes
+      return constantTimeEquals(sha256(rawInput), storedHash)
+    }
+
+    private fun constantTimeEquals(a: String, b: String): Boolean =
+      MessageDigest.isEqual(a.toByteArray(Charsets.UTF_8), b.toByteArray(Charsets.UTF_8))
+
     fun verifyPattern(nodes: List<Int>, storedHash: String): Boolean {
       if (storedHash.isBlank() || nodes.size < 4) return false
-      return sha256(nodes.joinToString("-")) == storedHash
+      return verifySecret(nodes.joinToString("-"), storedHash)
     }
 
     fun verifySupervisorPassword(password: String, storedHash: String): Boolean {
       if (storedHash.isBlank()) return true
       if (password.isBlank()) return false
-      return sha256("sup:$password") == storedHash
+      return verifySecret("sup:$password", storedHash)
     }
   }
 }

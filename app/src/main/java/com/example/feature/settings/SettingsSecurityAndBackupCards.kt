@@ -18,12 +18,14 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Backup
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Download
+import androidx.compose.material.icons.rounded.Fingerprint
 import androidx.compose.material.icons.rounded.FolderOpen
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.LockOpen
 import androidx.compose.material.icons.rounded.Pattern
 import androidx.compose.material.icons.rounded.Restore
 import androidx.compose.material.icons.rounded.StarRate
+import androidx.compose.material3.Switch
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.HorizontalDivider
@@ -48,7 +50,9 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.example.core.backup.BackupManager
+import com.example.core.backup.BackupPreview
 import com.example.core.backup.BackupSnapshotMeta
+import com.example.core.security.BiometricHelper
 import com.example.core.billing.MyketBillingManager
 import com.example.core.calendar.PersianDigits
 import com.example.core.designsystem.SabttimeThemeSpec
@@ -63,8 +67,12 @@ fun SecurityPatternLockCard(
   theme: SabttimeThemeSpec,
   onSavePatternNodes: (List<Int>) -> Unit,
   onClearPatternLock: () -> Unit,
+  onToggleBiometric: (Boolean) -> Unit = {},
   onShowMessage: (String) -> Unit,
 ) {
+  val context = LocalContext.current
+  val biometricAvailable = remember(context) { BiometricHelper.isAvailable(context) }
+  val biometricStatus = remember(context) { BiometricHelper.statusMessageFa(context) }
   var showPatternSetupDialog by remember { mutableStateOf(false) }
 
   if (showPatternSetupDialog) {
@@ -89,7 +97,7 @@ fun SecurityPatternLockCard(
         Text("قفل الگویی پایه (رایگان)", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
         Text(
           text =
-            if (uiState.isPatternLockEnabled) "قفل الگو فعال است و هنگام ورود درخواست می‌شود."
+            if (uiState.patternLockHash.isNotBlank()) "قفل الگو فعال است و هنگام ورود درخواست می‌شود."
             else "برای محافظت از داده‌های حضور و حقوق یک الگوی ۴ تا ۹ نقطه‌ای تنظیم کنید.",
           style = MaterialTheme.typography.bodySmall,
           color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -104,9 +112,9 @@ fun SecurityPatternLockCard(
       ) {
         Icon(Icons.Rounded.Pattern, contentDescription = null)
         Spacer(modifier = Modifier.padding(horizontal = 4.dp))
-        Text(if (uiState.isPatternLockEnabled) "تغییر الگو" else "تنظیم قفل الگو")
+        Text(if (uiState.patternLockHash.isNotBlank()) "تغییر الگو" else "تنظیم قفل الگو")
       }
-      if (uiState.isPatternLockEnabled) {
+      if (uiState.patternLockHash.isNotBlank()) {
         OutlinedButton(
           onClick = {
             onClearPatternLock()
@@ -117,6 +125,44 @@ fun SecurityPatternLockCard(
           Text("حذف قفل")
         }
       }
+    }
+
+    HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.35f))
+
+    Row(
+      modifier = Modifier.fillMaxWidth(),
+      verticalAlignment = Alignment.CenterVertically,
+      horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+      Icon(
+        imageVector = Icons.Rounded.Fingerprint,
+        contentDescription = "ورود بیومتریک",
+        tint = MaterialTheme.colorScheme.primary,
+      )
+      Column(modifier = Modifier.weight(1f)) {
+        Text(
+          "ورود با اثر انگشت / چهره (بیومتریک)",
+          style = MaterialTheme.typography.titleSmall,
+          fontWeight = FontWeight.Bold,
+        )
+        Text(
+          text = biometricStatus,
+          style = MaterialTheme.typography.bodySmall,
+          color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+      }
+      Switch(
+        checked = uiState.biometricLockEnabled,
+        onCheckedChange = { enabled ->
+          if (enabled && !biometricAvailable) {
+            onShowMessage(biometricStatus)
+          } else {
+            onToggleBiometric(enabled)
+            onShowMessage(if (enabled) "ورود بیومتریک فعال شد" else "ورود بیومتریک غیرفعال شد")
+          }
+        },
+        modifier = Modifier.testTag("settings_biometric_switch"),
+      )
     }
   }
 }
@@ -186,6 +232,9 @@ fun MultiVersionBackupCard(
   val scope = rememberCoroutineScope()
   var snapshots by remember { mutableStateOf<List<BackupSnapshotMeta>>(emptyList()) }
   var pendingRestoreSnapshot by remember { mutableStateOf<BackupSnapshotMeta?>(null) }
+  var pendingSnapshotPreview by remember { mutableStateOf<BackupPreview?>(null) }
+  var pendingRestoreUri by remember { mutableStateOf<Uri?>(null) }
+  var pendingUriPreview by remember { mutableStateOf<BackupPreview?>(null) }
 
   fun reloadSnapshots() {
     scope.launch { snapshots = BackupManager.listSnapshots(context) }
@@ -199,44 +248,141 @@ fun MultiVersionBackupCard(
     rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
       if (uri != null) {
         scope.launch {
-          runCatching { BackupManager.restoreFromUri(context, uri) }
-            .onSuccess { summary ->
-              onShowMessage("${PersianDigits.formatInt(summary.totalRecordsRestored)} رکورد از فایل پشتیبان بازیابی شد")
-            }
-            .onFailure { err ->
-              onShowMessage(err.message ?: "خطا در بازیابی فایل پشتیبان")
-            }
+          val preview = BackupManager.previewUri(context, uri)
+          if (!preview.isValid) {
+            onShowMessage(preview.errorMessage)
+          } else {
+            pendingRestoreUri = uri
+            pendingUriPreview = preview
+          }
         }
       }
     }
 
-  pendingRestoreSnapshot?.let { snap ->
+  if (pendingRestoreSnapshot != null && pendingSnapshotPreview != null) {
+    val snap = pendingRestoreSnapshot!!
+    val preview = pendingSnapshotPreview!!
     AlertDialog(
-      onDismissRequest = { pendingRestoreSnapshot = null },
-      title = { Text("تایید بازیابی نسخه پشتیبان", fontWeight = FontWeight.Bold) },
+      onDismissRequest = {
+        pendingRestoreSnapshot = null
+        pendingSnapshotPreview = null
+      },
+      title = { Text("پیش‌نمایش و تأیید بازیابی", fontWeight = FontWeight.Bold) },
       text = {
         Text(
-          "با بازیابی نسخه «${snap.jalaliLabel}» (${PersianDigits.formatInt(snap.totalRecords)} رکورد)، داده‌های فعلی با این نسخه جایگزین می‌شوند. ادامه می‌دهید؟"
+          "نسخه: ${snap.jalaliLabel}\n" +
+            "ساختار فایل: نسخه ${PersianDigits.formatInt(preview.schemaVersion)} | مجموع رکوردها: ${PersianDigits.formatInt(preview.totalRecords)}\n" +
+            "• تردد: ${PersianDigits.formatInt(preview.attendanceCount)} | تنظیمات حقوق: ${PersianDigits.formatInt(preview.salaryConfigsCount)}\n" +
+            "• اعضای تیم: ${PersianDigits.formatInt(preview.teamMembersCount)} | رکوردهای سازمانی: ${PersianDigits.formatInt(preview.enterpriseRecordsCount)}\n\n" +
+            "در حالت «جایگزینی»، یک نسخه ایمنی خودکار پیش از بازیابی ساخته می‌شود.",
         )
       },
       confirmButton = {
-        Button(
-          onClick = {
-            pendingRestoreSnapshot = null
-            scope.launch {
-              runCatching { BackupManager.restoreFromSnapshot(context, snap.fileName) }
-                .onSuccess { summary ->
-                  onShowMessage("${PersianDigits.formatInt(summary.totalRecordsRestored)} رکورد با موفقیت بازیابی شد")
-                }
-                .onFailure { err -> onShowMessage(err.message ?: "خطا در بازیابی") }
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+          OutlinedButton(
+            onClick = {
+              pendingRestoreSnapshot = null
+              pendingSnapshotPreview = null
+              scope.launch {
+                runCatching { BackupManager.restoreFromSnapshot(context, snap.fileName, mergeOnly = true) }
+                  .onSuccess { summary ->
+                    reloadSnapshots()
+                    onShowMessage("${PersianDigits.formatInt(summary.totalRecordsRestored)} رکورد با موفقیت ادغام شد")
+                  }
+                  .onFailure { err -> onShowMessage(err.message ?: "خطا در ادغام") }
+              }
             }
+          ) {
+            Text("ادغام امن")
           }
-        ) {
-          Text("بله، بازیابی کن")
+          Button(
+            onClick = {
+              pendingRestoreSnapshot = null
+              pendingSnapshotPreview = null
+              scope.launch {
+                runCatching { BackupManager.restoreFromSnapshot(context, snap.fileName, mergeOnly = false) }
+                  .onSuccess { summary ->
+                    reloadSnapshots()
+                    onShowMessage("${PersianDigits.formatInt(summary.totalRecordsRestored)} رکورد بازیابی شد (بکاپ ایمنی ذخیره شد)")
+                  }
+                  .onFailure { err -> onShowMessage(err.message ?: "خطا در بازیابی") }
+              }
+            }
+          ) {
+            Text("جایگزینی")
+          }
         }
       },
       dismissButton = {
-        TextButton(onClick = { pendingRestoreSnapshot = null }) { Text("انصراف") }
+        TextButton(
+          onClick = {
+            pendingRestoreSnapshot = null
+            pendingSnapshotPreview = null
+          }
+        ) { Text("انصراف") }
+      },
+    )
+  }
+
+  if (pendingRestoreUri != null && pendingUriPreview != null) {
+    val uri = pendingRestoreUri!!
+    val preview = pendingUriPreview!!
+    AlertDialog(
+      onDismissRequest = {
+        pendingRestoreUri = null
+        pendingUriPreview = null
+      },
+      title = { Text("پیش‌نمایش فایل پشتیبان", fontWeight = FontWeight.Bold) },
+      text = {
+        Text(
+          "فایل انتخاب‌شده معتبر است (ساختار نسخه ${PersianDigits.formatInt(preview.schemaVersion)}).\n" +
+            "مجموع رکوردها: ${PersianDigits.formatInt(preview.totalRecords)} | تردد: ${PersianDigits.formatInt(preview.attendanceCount)} | حقوق: ${PersianDigits.formatInt(preview.salaryConfigsCount)} | تیم: ${PersianDigits.formatInt(preview.teamMembersCount)}\n\n" +
+            "می‌خواهید ادغام امن انجام شود یا جایگزینی کامل (همراه با بکاپ ایمنی خودکار)؟",
+        )
+      },
+      confirmButton = {
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+          OutlinedButton(
+            onClick = {
+              pendingRestoreUri = null
+              pendingUriPreview = null
+              scope.launch {
+                runCatching { BackupManager.restoreFromUri(context, uri, mergeOnly = true) }
+                  .onSuccess { summary ->
+                    reloadSnapshots()
+                    onShowMessage("${PersianDigits.formatInt(summary.totalRecordsRestored)} رکورد ادغام شد")
+                  }
+                  .onFailure { err -> onShowMessage(err.message ?: "خطا در ادغام فایل") }
+              }
+            }
+          ) {
+            Text("ادغام امن")
+          }
+          Button(
+            onClick = {
+              pendingRestoreUri = null
+              pendingUriPreview = null
+              scope.launch {
+                runCatching { BackupManager.restoreFromUri(context, uri, mergeOnly = false) }
+                  .onSuccess { summary ->
+                    reloadSnapshots()
+                    onShowMessage("${PersianDigits.formatInt(summary.totalRecordsRestored)} رکورد بازیابی شد (بکاپ ایمنی ذخیره شد)")
+                  }
+                  .onFailure { err -> onShowMessage(err.message ?: "خطا در بازیابی فایل") }
+              }
+            }
+          ) {
+            Text("جایگزینی")
+          }
+        }
+      },
+      dismissButton = {
+        TextButton(
+          onClick = {
+            pendingRestoreUri = null
+            pendingUriPreview = null
+          }
+        ) { Text("انصراف") }
       },
     )
   }
@@ -331,8 +477,20 @@ fun MultiVersionBackupCard(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
               )
             }
-            IconButton(onClick = { pendingRestoreSnapshot = snap }) {
-              Icon(Icons.Rounded.Restore, contentDescription = "بازیابی این نسخه", tint = MaterialTheme.colorScheme.primary)
+            IconButton(
+              onClick = {
+                scope.launch {
+                  val preview = BackupManager.previewSnapshot(context, snap.fileName)
+                  if (!preview.isValid) {
+                    onShowMessage(preview.errorMessage)
+                  } else {
+                    pendingRestoreSnapshot = snap
+                    pendingSnapshotPreview = preview
+                  }
+                }
+              }
+            ) {
+              Icon(Icons.Rounded.Restore, contentDescription = "پیش‌نمایش و بازیابی این نسخه", tint = MaterialTheme.colorScheme.primary)
             }
             IconButton(
               onClick = {

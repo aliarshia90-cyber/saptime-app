@@ -31,6 +31,8 @@ import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.StarRate
 import androidx.compose.material.icons.rounded.WorkspacePremium
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -39,8 +41,12 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.data.local.SabttimeDatabase
+import com.example.data.local.entity.UserRole
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -70,7 +76,7 @@ private enum class SettingsSubPage(
   FONT("فونت و تایپوگرافی فارسی", "پیش‌فرض وزیر • ۳ فونت رایگان متمایز و ۵ فونت پولی"),
   AUDIO("صدا، موزیک، کلیک، اذان و آلارم", "پخش/قطع موزیک، افکت کلیک و انتخاب از حافظه (PRO)، اذان و بیدارباش"),
   SUPERVISOR("تنظیمات سرپرست (PRO)", "رمز ورود تب سرپرست، چیدمان کارت/نمودار و کنترل گزارش‌ها"),
-  SECURITY("امنیت و قفل الگویی", "تنظیم الگوی امنیتی ورود به برنامه (رایگان)"),
+  SECURITY("امنیت، قفل، نقش و گزارش رویداد", "قفل الگویی، بیومتریک، تغییر نقش فعال و تاریخچه تغییرات"),
   BACKUP("پشتیبان‌گیری چندنسخه‌ای", "ذخیره و بازیابی منظم اطلاعات ثبتایم و سرپرست (PRO)"),
   ABOUT("درباره برنامه ثبتایم", "معرفی امکانات، حریم خصوصی آفلاین و اطلاعات نسخه"),
   CONTACT("ارتباط با ما و وضعیت نسخه", "${EditionConfig.CREATOR_NAME} • ایمیل و شناسه ارتباطی"),
@@ -91,6 +97,8 @@ fun SettingsScreen(
   onSelectFont: (SabttimeFontSpec) -> Unit,
   onSavePatternNodes: (List<Int>) -> Unit,
   onClearPatternLock: () -> Unit,
+  onToggleBiometric: (Boolean) -> Unit = {},
+  onSelectRole: (UserRole) -> Unit = {},
   onSetSupervisorPassword: (String) -> Unit,
   onClearSupervisorPassword: () -> Unit,
   onSelectSupervisorCardLayout: (SupervisorCardLayout) -> Unit,
@@ -364,7 +372,18 @@ fun SettingsScreen(
                 theme = activeTheme,
                 onSavePatternNodes = onSavePatternNodes,
                 onClearPatternLock = onClearPatternLock,
+                onToggleBiometric = onToggleBiometric,
                 onShowMessage = onShowMessage,
+              )
+            }
+            item {
+              RoleAndAuditCard(
+                activeRole = uiState.activeRole,
+                theme = activeTheme,
+                onSelectRole = { role ->
+                  onSelectRole(role)
+                  onShowMessage("نقش فعال به «${role.titleFa}» تغییر کرد")
+                },
               )
             }
           }
@@ -463,3 +482,74 @@ private fun SettingsMenuTile(
     }
   }
 }
+
+@Composable
+private fun RoleAndAuditCard(
+  activeRole: UserRole,
+  theme: SabttimeThemeSpec,
+  onSelectRole: (UserRole) -> Unit,
+) {
+  val context = LocalContext.current
+  val auditDao = remember(context) { SabttimeDatabase.getInstance(context).auditLogDao() }
+  val logs by auditDao.observeRecent().collectAsStateWithLifecycle(initialValue = emptyList())
+
+  SabttimeThemedCard(theme = theme, headerBandTitle = "نقش فعال کاربر و تاریخچه رویدادها") {
+    Text(
+      text = "انتخاب نقش فعال در محیط کاری آفلاین",
+      style = MaterialTheme.typography.titleSmall,
+      fontWeight = FontWeight.Bold,
+    )
+    Row(
+      modifier = Modifier.fillMaxWidth(),
+      horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+      UserRole.entries.forEach { role ->
+        FilterChip(
+          selected = activeRole == role,
+          onClick = { onSelectRole(role) },
+          label = { Text(role.titleFa) },
+          modifier = Modifier.testTag("settings_role_${role.name}"),
+        )
+      }
+    }
+
+    HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.35f))
+    val shownLogs = logs.take(8)
+    Text(
+      text = "آخرین رویدادهای ثبت‌شده (${PersianDigits.formatInt(shownLogs.size)})",
+      style = MaterialTheme.typography.titleSmall,
+      fontWeight = FontWeight.Bold,
+    )
+    if (shownLogs.isEmpty()) {
+      Text(
+        text = "هنوز رویداد امنیتی یا مدیریتی ثبت نشده است.",
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+      )
+    } else {
+      Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        shownLogs.forEach { entry ->
+          Surface(
+            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
+            shape = RoundedCornerShape(10.dp),
+            modifier = Modifier.fillMaxWidth(),
+          ) {
+            Column(modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp)) {
+              Text(
+                text = entry.summary.ifBlank { entry.action },
+                style = MaterialTheme.typography.bodySmall,
+                fontWeight = FontWeight.Medium,
+              )
+              Text(
+                text = "نقش: ${UserRole.fromName(entry.actorRole).titleFa} • ${entry.targetType}",
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+              )
+            }
+          }
+        }
+      }
+    }
+  }
+}
+

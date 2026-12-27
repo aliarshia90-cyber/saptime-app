@@ -20,6 +20,7 @@ data class DailyAttendanceMetrics(
   val overtimeMinutes: Int,
   val lateMinutes: Int,
   val earlyDepartureMinutes: Int,
+  val holidayMinutes: Int = 0,
 )
 
 data class PeriodAttendanceSummary(
@@ -37,6 +38,8 @@ data class PeriodAttendanceSummary(
   val hourlyLeaveHours: Double,
   val sickLeaveDays: Double,
   val unpaidLeaveDays: Double,
+  val totalHolidayMinutes: Int = 0,
+  val missionDays: Int = 0,
 )
 
 object AttendanceCalculator {
@@ -95,6 +98,24 @@ object AttendanceCalculator {
 
     val netWorked = max(0, rawSpan - breakMinutes)
 
+    if (status == AttendanceStatus.MISSION) {
+      val missionWorked = if (netWorked > 0) netWorked else scheduledMinutes
+      val missionRegular = minOf(missionWorked, scheduledMinutes)
+      val missionOvertime = max(0, missionWorked - scheduledMinutes)
+      return DailyAttendanceMetrics(
+        record = record,
+        shift = shift,
+        scheduledMinutes = scheduledMinutes,
+        breakMinutes = breakMinutes,
+        netWorkedMinutes = missionWorked,
+        regularMinutes = missionRegular,
+        overtimeMinutes = missionOvertime,
+        lateMinutes = 0,
+        earlyDepartureMinutes = 0,
+        holidayMinutes = 0,
+      )
+    }
+
     if (status == AttendanceStatus.HOLIDAY) {
       return DailyAttendanceMetrics(
         record = record,
@@ -103,9 +124,10 @@ object AttendanceCalculator {
         breakMinutes = breakMinutes,
         netWorkedMinutes = netWorked,
         regularMinutes = 0,
-        overtimeMinutes = netWorked,
+        overtimeMinutes = 0,
         lateMinutes = 0,
         earlyDepartureMinutes = 0,
+        holidayMinutes = netWorked,
       )
     }
 
@@ -152,18 +174,21 @@ object AttendanceCalculator {
     var worked = 0
     var regular = 0
     var overtime = 0
+    var holidayWork = 0
     var late = 0
     var early = 0
     var breaks = 0
     var presentDays = 0
     var absentDays = 0
     var holidayDays = 0
+    var missionDays = 0
 
     for (record in records) {
       val metrics = calculateDailyMetrics(record, shiftsById[record.shiftId])
       worked += metrics.netWorkedMinutes
       regular += metrics.regularMinutes
       overtime += metrics.overtimeMinutes
+      holidayWork += metrics.holidayMinutes
       late += metrics.lateMinutes
       early += metrics.earlyDepartureMinutes
       breaks += metrics.breakMinutes
@@ -175,6 +200,7 @@ object AttendanceCalculator {
         AttendanceStatus.PRESENT -> if (metrics.netWorkedMinutes > 0 || record.checkInMinute != null) presentDays++
         AttendanceStatus.ABSENT -> absentDays++
         AttendanceStatus.HOLIDAY -> holidayDays++
+        AttendanceStatus.MISSION -> missionDays++
         AttendanceStatus.LEAVE -> Unit
       }
     }
@@ -200,12 +226,14 @@ object AttendanceCalculator {
       totalWorkedMinutes = worked,
       totalRegularMinutes = regular,
       totalOvertimeMinutes = overtime,
+      totalHolidayMinutes = holidayWork,
       totalLateMinutes = late,
       totalEarlyMinutes = early,
       totalBreakMinutes = breaks,
       presentDays = presentDays,
       absentDays = absentDays,
       holidayDays = holidayDays,
+      missionDays = missionDays,
       leaveDaysCount = totalLeaveDays,
       dailyEntitledDays = dailyEntitled,
       hourlyLeaveHours = hourlyHours,
